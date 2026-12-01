@@ -1,10 +1,12 @@
 'use client';
 
-import { ChevronRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ArrowLeft, ChevronRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
 import { signOut } from 'next-auth/react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { formatPersonName } from '@/app/lib/name';
+import { useTechnicianAccount, type TechnicianAccountData } from '@/app/technician/use-technician-data';
 
 type Technician = { id: string; name: string; email: string; contact?: string | null; status: string };
 type ProfileForm = { firstName: string; middleName: string; lastName: string; email: string; contact: string };
@@ -23,30 +25,23 @@ function getForm(technician: Technician): ProfileForm {
 }
 
 export default function TechnicianProfilePage() {
-  const [technician, setTechnician] = useState<Technician | null>(null);
-  const [form, setForm] = useState<ProfileForm | null>(null);
+  const queryClient = useQueryClient();
+  const technicianQuery = useTechnicianAccount();
+  const technician = (technicianQuery.data as Technician | undefined) ?? null;
+  const isProfileLoading = technicianQuery.isLoading && !technician;
+  const [formOverride, setFormOverride] = useState<ProfileForm | null>(null);
+  const form = formOverride ?? (technician ? getForm(technician) : null);
   const [isEditing, setIsEditing] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    fetch('/api/technician/account')
-      .then((response) => response.json())
-      .then((result) => {
-        if (result.data) {
-          setTechnician(result.data);
-          setForm(getForm(result.data));
-        } else {
-          setError(result.error || 'Unable to load profile details.');
-        }
-      })
-      .catch(() => setError('Unable to load profile details.'));
-  }, []);
-
   function updateField(field: keyof ProfileForm, value: string) {
-    setForm((current) => current ? { ...current, [field]: value } : current);
+    setFormOverride((current) => {
+      const base = current ?? (technician ? getForm(technician) : null);
+      return base ? { ...base, [field]: value } : null;
+    });
   }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -66,8 +61,8 @@ export default function TechnicianProfilePage() {
       setIsSaving(false);
       return;
     }
-    setTechnician(result.data);
-    setForm(getForm(result.data));
+    queryClient.setQueryData<TechnicianAccountData>(['technician-account'], (current) => ({ ...(current || {}), ...result.data }));
+    setFormOverride(null);
     setIsEditing(false);
     setIsSaving(false);
   }
@@ -77,8 +72,27 @@ export default function TechnicianProfilePage() {
     window.location.assign('/login');
   }
 
+  if (isProfileLoading) {
+    return (
+      <PortalShell role="technician">
+        <div className="min-h-[calc(100dvh-4rem)] bg-white">
+          <section className="border-b border-slate-100 px-5 pb-9 pt-11 text-center sm:px-8">
+            <span className="mx-auto grid h-24 w-24 animate-pulse place-items-center rounded-full bg-[#2161e8]/20" />
+            <span className="mx-auto mt-5 block h-7 w-40 animate-pulse rounded-md bg-slate-200" />
+            <span className="mx-auto mt-2 block h-5 w-24 animate-pulse rounded bg-blue-100" />
+            <span className="mx-auto mt-2 block h-4 w-32 animate-pulse rounded bg-slate-100" />
+          </section>
+          <div className="mx-auto max-w-7xl divide-y divide-slate-100 px-5 sm:px-8 lg:px-10">
+            <div className="py-5"><span className="block h-5 w-36 animate-pulse rounded bg-slate-200" /></div>
+            <div className="py-5"><span className="block h-5 w-40 animate-pulse rounded bg-slate-200" /></div>
+          </div>
+        </div>
+      </PortalShell>
+    );
+  }
+
   if (!technician || !form) {
-    return <PortalShell role="technician"><div className="p-6 text-sm text-slate-500">{error || 'Loading profile...'}</div></PortalShell>;
+    return <PortalShell role="technician"><div className="p-6 text-sm text-red-600">{error || (technicianQuery.error ? 'Unable to load profile details.' : 'Profile unavailable.')}</div></PortalShell>;
   }
 
   const displayName = formatPersonName(technician.name);
@@ -107,7 +121,10 @@ export default function TechnicianProfilePage() {
     return (
       <PortalShell role="technician">
         <div className="flex h-[calc(100svh-4rem)] flex-col overflow-hidden bg-[#eef4fb] lg:h-auto lg:min-h-screen">
-          <header className="flex shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-5 py-4 text-slate-800 sm:px-8 lg:px-10">
+          <header
+            style={{ height: 76, minHeight: 76 }}
+            className="flex shrink-0 items-center gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10"
+          >
             <button
               type="button"
               onClick={() => {
@@ -115,14 +132,11 @@ export default function TechnicianProfilePage() {
                 setError('');
               }}
               aria-label="Back to profile"
-              className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-lg text-slate-600 transition-colors hover:bg-slate-50"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20"
             >
-              &lsaquo;
+              <ArrowLeft size={19} />
             </button>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Profile &amp; Account</p>
-              <h1 className="text-base font-bold text-slate-900">Profile details</h1>
-            </div>
+            <h1 className="text-lg font-bold leading-tight sm:text-xl">Profile details</h1>
           </header>
 
           <div className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-6 pb-24 sm:px-8 lg:px-10 lg:py-10">
@@ -240,7 +254,10 @@ export default function TechnicianProfilePage() {
     return (
       <PortalShell role="technician">
         <div className="flex h-[calc(100svh-4rem)] flex-col overflow-hidden bg-[#eef4fb] lg:h-auto lg:min-h-screen">
-          <header className="flex shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-5 py-4 text-slate-800 sm:px-8 lg:px-10">
+          <header
+            style={{ height: 76, minHeight: 76 }}
+            className="flex shrink-0 items-center gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10"
+          >
             <button
               type="button"
               onClick={() => {
@@ -248,14 +265,11 @@ export default function TechnicianProfilePage() {
                 setError('');
               }}
               aria-label="Back to profile"
-              className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-lg text-slate-600 transition-colors hover:bg-slate-50"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20"
             >
-              &lsaquo;
+              <ArrowLeft size={19} />
             </button>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Profile &amp; Security</p>
-              <h1 className="text-base font-bold text-slate-900">Change password</h1>
-            </div>
+            <h1 className="text-lg font-bold leading-tight sm:text-xl">Change password</h1>
           </header>
 
           <div className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-6 pb-24 sm:px-8 lg:px-10 lg:py-10">

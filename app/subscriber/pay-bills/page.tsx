@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ArrowLeft, Building2, Check, Clock3, Copy, Info, MapPin, QrCode, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Building2, Check, Clock3, Copy, CreditCard, Info, MapPin, QrCode, Trash2, Upload } from 'lucide-react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { Spinner } from '@/app/components/Spinner';
 import { Badge } from '@/app/components/Badge';
@@ -98,27 +98,49 @@ export default function PayBillsPage() {
   }
 
   return <PortalShell role="subscriber">
-    <div className="flex min-h-screen flex-col bg-[#f7f9fc]">
-      <header className="flex shrink-0 items-center gap-3 bg-[#2447b6] px-5 py-5 text-white sm:px-8 lg:px-10">
-        <Link href="/subscriber/my-account" aria-label="Back to home" className="rounded-full bg-white/15 p-2 transition-colors hover:bg-white/25"><ArrowLeft size={20} /></Link>
-        <h1 className="text-xl font-bold">Pay Bills</h1>
+    <div className="flex h-[calc(100svh-4rem)] flex-col overflow-hidden bg-[#f7f9fc] lg:h-screen">
+      <header style={{ height: 76, minHeight: 76 }} className="flex shrink-0 items-center gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10">
+        <Link href="/subscriber/my-account" aria-label="Back to home" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors hover:bg-white/20"><ArrowLeft size={19} /></Link>
+        <h1 className="text-lg font-bold leading-tight sm:text-xl">Pay Bills</h1>
       </header>
-      <main className="px-4 py-5 sm:px-8 lg:px-10">
+      <main className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-5 pb-20 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-2xl space-y-5 lg:max-w-3xl">
-          {bills.isLoading && <p className="text-sm text-slate-500">Loading bill...</p>}
+          {bills.isLoading && (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                  <div className="flex items-center gap-3">
+                    <span className="h-10 w-10 animate-pulse rounded-full bg-slate-200" />
+                    <div className="space-y-2">
+                      <span className="block h-4 w-32 animate-pulse rounded bg-slate-200" />
+                      <span className="block h-3 w-20 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  </div>
+                  <span className="h-6 w-16 animate-pulse rounded-full bg-slate-200" />
+                </div>
+                <div className="mt-4 space-y-3">
+                  <span className="block h-8 w-36 animate-pulse rounded-lg bg-slate-200" />
+                  <span className="block h-4 w-48 animate-pulse rounded bg-slate-100" />
+                </div>
+              </div>
+              <div className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" />
+            </div>
+          )}
           {bills.error && <p className="text-sm font-semibold text-red-600">{(bills.error as Error).message}</p>}
           {bill ? <>
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-3">
-                  <img src="/sky-tech-logo.png" alt="Sky-Tech logo" className="h-10 w-10 shrink-0 rounded-full object-cover object-center" />
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#2166f3]">
+                    <CreditCard size={20} />
+                  </span>
                   <div><p className="text-sm font-bold text-slate-900">{account.data?.name || 'Subscriber'}</p><p className="text-xs text-slate-400">{account.data?.id || 'Account'}</p></div>
                 </div>
                 <Badge value={isPaid ? 'Paid' : isPendingConfirmation ? 'Pending Confirmation' : 'Unpaid'} />
               </div>
               <div className="flex items-center justify-between gap-4 pt-4">
                 <p className="text-sm text-slate-500">Amount to pay</p>
-                <p className={`text-xl font-bold ${isPaid ? 'text-emerald-600' : 'text-[#2447b6]'}`}>{isPaid ? 'Paid' : `₱${bill.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`}</p>
+                <p className={`text-xl font-bold ${isPaid ? 'text-emerald-600' : 'text-[#2447b6]'}`}>{isPaid ? 'All set!' : `₱${bill.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`}</p>
               </div>
               {!isPaid && !isPendingConfirmation && <button type="button" onClick={() => setSelected(bill.id)} className="mt-4 w-full rounded-xl bg-[#2f68e6] px-4 py-3 text-base font-bold text-white transition hover:bg-[#2258d1]">Pay Now</button>}
             </section>
@@ -209,10 +231,10 @@ export default function PayBillsPage() {
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <h2 className="border-b border-slate-100 pb-3 text-base font-bold text-slate-900">Subscription Overview</h2>
               <div className="divide-y divide-slate-100 text-xs">
-                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Subscriber Name</span><strong>{account.data?.name || 'Loading...'}</strong></div>
-                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Account ID</span><strong className="rounded bg-blue-50 px-2 py-1 text-[#2166f3]">{account.data?.id || 'Loading...'}</strong></div>
-                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Internet Plan</span><strong>{account.data?.planName || 'Loading...'}</strong></div>
-                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Bandwidth Speed</span><strong className="text-emerald-600">{account.data?.speedMbps ? `${account.data.speedMbps} Mbps Pure Fiber` : 'Loading...'}</strong></div>
+                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Subscriber Name</span><strong>{account.data?.name || <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-slate-200 align-middle" />}</strong></div>
+                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Account ID</span><strong className="rounded bg-blue-50 px-2 py-1 text-[#2166f3]">{account.data?.id || <span className="inline-block h-3.5 w-20 animate-pulse rounded bg-blue-100 align-middle" />}</strong></div>
+                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Internet Plan</span><strong>{account.data?.planName || <span className="inline-block h-3.5 w-24 animate-pulse rounded bg-slate-200 align-middle" />}</strong></div>
+                <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Bandwidth Speed</span><strong className="text-emerald-600">{account.data?.speedMbps ? `${account.data.speedMbps} Mbps Pure Fiber` : <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-emerald-100 align-middle" />}</strong></div>
                 <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Billing Cut-off</span><strong>Every 9th of Month</strong></div>
                 <div className="flex justify-between gap-4 py-3"><span className="text-slate-400">Payment Due Date</span><strong>Every 30th of Month</strong></div>
               </div>

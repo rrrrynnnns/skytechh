@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CalendarClock, CheckSquare, CircleCheckBig, ClipboardList, FileText, Info } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PortalShell } from '@/app/components/PortalShell';
+import { useTechnicianNotifications } from '@/app/technician/use-technician-data';
 
 type NotificationItem = { id: string; type: string; title: string; body: string; timestamp: string; read: boolean };
 type Filter = 'All' | 'Assignments' | 'Updates' | 'Advisories';
@@ -37,27 +39,27 @@ function notificationCategory(item: NotificationItem): Exclude<Filter, 'All'> {
 }
 
 export default function TechnicianNotificationsPage() {
+  const queryClient = useQueryClient();
   const [activeFilter, setActiveFilter] = useState<Filter>('All');
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isMarkingRead, setIsMarkingRead] = useState(false);
-  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  useEffect(() => {
-    fetch('/api/notifications', { cache: 'no-store' }).then(async (response) => {
-      const result = await response.json();
-      if (!response.ok || !Array.isArray(result.data)) throw new Error(result.error || 'Unable to load notifications.');
-      setNotifications(result.data);
-    }).catch(() => setError('Notifications could not be loaded. Please try again.'));
-  }, []);
+  const notificationsQuery = useTechnicianNotifications();
+  const notifications: NotificationItem[] = notificationsQuery.data ?? [];
+  const isLoading = notificationsQuery.isLoading && !notificationsQuery.data;
+  const error = actionError || (notificationsQuery.error ? 'Notifications could not be loaded. Please try again.' : '');
 
   async function markAllRead() {
     setIsMarkingRead(true);
+    setActionError('');
     try {
       const response = await fetch('/api/notifications/read-all', { method: 'PUT' });
       if (!response.ok) throw new Error('Unable to mark notifications as read.');
-      setNotifications((items) => items.map((item) => ({ ...item, read: true })));
+      queryClient.setQueryData<NotificationItem[]>(['notifications'], (items) =>
+        (items || []).map((item) => ({ ...item, read: true })),
+      );
     } catch {
-      setError('Notifications could not be marked as read.');
+      setActionError('Notifications could not be marked as read.');
     } finally {
       setIsMarkingRead(false);
     }
@@ -65,13 +67,18 @@ export default function TechnicianNotificationsPage() {
 
   async function markRead(item: NotificationItem) {
     if (item.read) return;
-    setNotifications((items) => items.map((current) => current.id === item.id ? { ...current, read: true } : current));
+    setActionError('');
+    queryClient.setQueryData<NotificationItem[]>(['notifications'], (items) =>
+      (items || []).map((current) => (current.id === item.id ? { ...current, read: true } : current)),
+    );
     try {
       const response = await fetch(`/api/notifications/${item.id}/read`, { method: 'PUT' });
       if (!response.ok) throw new Error('Unable to mark notification as read.');
     } catch {
-      setNotifications((items) => items.map((current) => current.id === item.id ? { ...current, read: false } : current));
-      setError('The notification could not be marked as read.');
+      queryClient.setQueryData<NotificationItem[]>(['notifications'], (items) =>
+        (items || []).map((current) => (current.id === item.id ? { ...current, read: false } : current)),
+      );
+      setActionError('The notification could not be marked as read.');
     }
   }
 
@@ -83,12 +90,12 @@ export default function TechnicianNotificationsPage() {
   return (
     <PortalShell role="technician">
       <div className="flex h-[calc(100svh-4rem)] flex-col overflow-hidden bg-[#f7f9fc]">
-        <header className="flex shrink-0 items-center justify-between gap-4 bg-[#2447b6] px-5 py-6 text-white sm:px-8 lg:px-10">
+        <header style={{ height: 76, minHeight: 76 }} className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3">
-            <Link href="/technician/my-tasks" aria-label="Back to home" className="rounded-full bg-white/15 p-2 transition-colors duration-150 hover:bg-white/25"><ArrowLeft size={20} /></Link>
-            <h1 className="text-2xl font-bold">Notifications</h1>
+            <Link href="/technician/my-tasks" aria-label="Back to home" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20"><ArrowLeft size={19} /></Link>
+            <h1 className="text-lg font-bold leading-tight sm:text-xl">Notifications</h1>
           </div>
-          <button disabled={isMarkingRead || unreadCount === 0} onClick={markAllRead} className="rounded-xl bg-white/15 px-4 py-3 text-sm font-semibold transition-colors duration-150 hover:bg-white/25">{isMarkingRead ? 'Marking...' : 'Mark all read'}</button>
+          <button disabled={isMarkingRead || unreadCount === 0} onClick={markAllRead} className="rounded-xl border border-white/15 bg-white/12 px-3 py-2 text-xs font-semibold transition-colors duration-150 hover:bg-white/22 disabled:opacity-50 sm:px-3.5 sm:py-2.5 sm:text-sm">{isMarkingRead ? 'Marking...' : 'Mark all read'}</button>
         </header>
 
         <div className="shrink-0 border-b border-slate-200 bg-white px-5 sm:px-8 lg:px-10">
@@ -105,7 +112,21 @@ export default function TechnicianNotificationsPage() {
         </div>
 
         <main className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10">
-          <div className="mx-auto max-w-7xl">{error && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}<div className="grid gap-3">
+          <div className="mx-auto max-w-7xl">{error && <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}{isLoading ? (
+            <div className="grid gap-3">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:gap-4 sm:p-4">
+                  <span className="h-9 w-9 shrink-0 animate-pulse rounded-xl bg-slate-200" />
+                  <div className="flex-1 space-y-2">
+                    <span className="block h-4 w-44 animate-pulse rounded bg-slate-200" />
+                    <span className="block h-3.5 w-full animate-pulse rounded bg-slate-100" />
+                    <span className="block h-3 w-28 animate-pulse rounded bg-slate-100" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+          <div className="grid gap-3">
             {filtered.map((item) => (
               <article key={item.id} onClick={() => markRead(item)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); markRead(item); } }} role="button" tabIndex={0} className={`flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-colors duration-100 hover:bg-[#f8fafc] sm:gap-4 sm:p-4 ${!item.read ? 'border-l-2 border-l-[#2166f3]' : ''}`}>
                 <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${notificationTone(item.type, item.title)}`}>{notificationIcon(item.type, item.title)}</span>
@@ -122,8 +143,9 @@ export default function TechnicianNotificationsPage() {
                   </div></div>
               </article>
             ))}
-          </div></div>
-          {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">No notifications in this category yet.</div>}
+          </div>
+          )}</div>
+          {!isLoading && filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">No notifications in this category yet.</div>}
         </main>
       </div>
     </PortalShell>

@@ -187,26 +187,26 @@ export function SubscriberHelpCenter() {
       <div className="relative mb-[-5rem] box-border flex h-[calc(100svh-4rem)] min-h-0 touch-pan-y overscroll-none flex-col overflow-hidden bg-[#eef4fb] lg:mb-0 lg:h-screen">
         <header
           style={{ height: 76, minHeight: 76 }}
-          className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-4 bg-[#2447b6] px-5 py-6 text-white sm:px-8 lg:px-10"
+          className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10"
         >
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/subscriber/my-account"
               aria-label="Back to home"
-              className="rounded-full bg-white/15 p-2 transition-colors duration-150 hover:bg-white/25"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={19} />
             </Link>
-            <h1 className="text-xl font-bold leading-tight sm:text-2xl">Help Center</h1>
+            <h1 className="truncate text-lg font-bold leading-tight sm:text-xl">Help Center</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {messages.length > 1 && (
               <button
                 type="button"
                 onClick={resetChat}
                 disabled={isSending}
                 title="Reset conversation"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/25 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
               >
                 <RotateCcw size={14} />
                 <span className="hidden sm:inline">New chat</span>
@@ -214,10 +214,10 @@ export function SubscriberHelpCenter() {
             )}
             <Link
               href="/subscriber/my-tickets"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-xs font-semibold transition-colors duration-150 hover:bg-white/25 sm:gap-2 sm:px-4 sm:py-3 sm:text-sm"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/12 px-3 py-2 text-xs font-semibold transition-colors duration-150 hover:bg-white/22 sm:gap-2 sm:px-3.5 sm:py-2.5 sm:text-sm"
             >
-              <FileText size={17} />
-              My Requests
+              <FileText size={16} />
+              <span>My Requests</span>
             </Link>
           </div>
         </header>

@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, FileText, Gauge, Plus, Receipt, Router, WifiOff, Wrench, X } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, CalendarDays, ChevronRight, Clock3, FileText, Gauge, Plus, Receipt, Router, WifiOff, Wrench, X } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { Badge } from '@/app/components/Badge';
 import { Spinner } from '@/app/components/Spinner';
 import { formatTicketStatus } from '@/app/lib/ticket-status';
+import { useSubscriberInstallations, useSubscriberTickets } from '@/app/subscriber/use-subscriber-data';
 
 type Ticket = {
   id: string;
@@ -79,7 +81,7 @@ function formatInstallationStatus(status: string) {
 }
 
 export default function MyTicketsPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<'active' | 'history'>('active');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [type, setType] = useState('Billing_Inquiry');
@@ -87,44 +89,36 @@ export default function MyTicketsPage() {
   const [error, setError] = useState('');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
 
-  useEffect(() => {
-    Promise.all([fetch('/api/tickets'), fetch('/api/installations')])
-      .then(async ([ticketResponse, installationResponse]) => {
-        const ticketsResult = ticketResponse.ok ? await ticketResponse.json() : { data: [] };
-        const installationsResult = installationResponse.ok ? await installationResponse.json() : { data: [] };
-        const tickets = Array.isArray(ticketsResult.data)
-          ? ticketsResult.data.map((ticket: Ticket & { technician?: { name?: string | null } | null }) => ({
-              ...ticket,
-              technicianName: ticket.technician?.name || null,
-              subscriberName: ticket.subscriber?.name || null,
-              subscriberAddress: ticket.subscriber?.address || null,
-            }))
-          : [];
-        const installations = Array.isArray(installationsResult.data)
-          ? installationsResult.data.map((installation: { id: string; date: string; time: string; type: string; status: string; address: string; notes?: string | null; technician?: { name?: string | null } | null; subscriber?: { name?: string | null; address?: string | null } | null }) => ({
-              id: installation.id,
-              type: 'Installation',
-              subject: installation.type,
-              description: installation.type,
-              status: formatInstallationStatus(installation.status),
-              displayStatus: formatInstallationStatus(installation.status),
-              createdAt: installation.date,
-              technicianName: installation.technician?.name || null,
-              subscriberName: installation.subscriber?.name || null,
-              subscriberAddress: installation.subscriber?.address || installation.address || null,
-              visitDate: installation.date,
-              visitTime: installation.time,
-              details: installation.notes || null,
-            }))
-          : [];
-        setTickets(
-          [...tickets, ...installations].sort(
-            (first, second) => getRequestSortDate(second) - getRequestSortDate(first),
-          ),
-        );
-      })
-      .catch(() => undefined);
-  }, []);
+  const ticketsQuery = useSubscriberTickets();
+  const installationsQuery = useSubscriberInstallations();
+  const isRequestsLoading = (ticketsQuery.isLoading && !ticketsQuery.data) || (installationsQuery.isLoading && !installationsQuery.data);
+
+  const tickets = useMemo(() => {
+    const ticketItems: Ticket[] = (ticketsQuery.data || []).map((ticket) => ({
+      ...ticket,
+      technicianName: ticket.technician?.name || null,
+      subscriberName: ticket.subscriber?.name || null,
+      subscriberAddress: ticket.subscriber?.address || null,
+    }));
+    const installationItems: Ticket[] = (installationsQuery.data || []).map((installation) => ({
+      id: installation.id,
+      type: 'Installation',
+      subject: installation.type,
+      description: installation.type,
+      status: formatInstallationStatus(installation.status),
+      displayStatus: formatInstallationStatus(installation.status),
+      createdAt: installation.date,
+      technicianName: installation.technician?.name || null,
+      subscriberName: installation.subscriber?.name || null,
+      subscriberAddress: installation.subscriber?.address || installation.address || null,
+      visitDate: installation.date,
+      visitTime: installation.time,
+      details: installation.notes || null,
+    }));
+    return [...ticketItems, ...installationItems].sort(
+      (first, second) => getRequestSortDate(second) - getRequestSortDate(first),
+    );
+  }, [ticketsQuery.data, installationsQuery.data]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -146,7 +140,7 @@ export default function MyTicketsPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to submit request.');
 
-      setTickets((items) => [result.data, ...items]);
+      await queryClient.invalidateQueries({ queryKey: ['tickets'] });
       setIsFormOpen(false);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Unable to submit request.');
@@ -166,19 +160,19 @@ export default function MyTicketsPage() {
   return (
     <PortalShell role="subscriber">
       <div className="flex h-[calc(100svh-4rem)] touch-pan-y overscroll-none flex-col overflow-hidden bg-[#f7f9fc] lg:h-screen">
-        <header className="flex items-center justify-between gap-4 bg-[#2447b6] px-5 py-6 text-white sm:px-8 lg:px-10">
+        <header style={{ height: 76, minHeight: 76 }} className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3">
-            <Link href="/subscriber/my-account" aria-label="Back to home" className="rounded-full bg-white/15 p-2 transition-colors duration-150 hover:bg-white/25">
-              <ArrowLeft size={20} />
+            <Link href="/subscriber/my-account" aria-label="Back to home" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20">
+              <ArrowLeft size={19} />
             </Link>
-            <h1 className="text-xl font-bold leading-tight sm:text-2xl">My Requests</h1>
+            <h1 className="text-lg font-bold leading-tight sm:text-xl">My Requests</h1>
           </div>
 
           <button
             onClick={() => setIsFormOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-xs font-semibold transition-colors duration-150 hover:bg-white/25 sm:gap-2 sm:px-4 sm:py-3 sm:text-sm"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/12 px-3 py-2 text-xs font-semibold transition-colors duration-150 hover:bg-white/22 sm:gap-2 sm:px-3.5 sm:py-2.5 sm:text-sm"
           >
-            <Plus size={17} /> New Request
+            <Plus size={16} /> New Request
           </button>
         </header>
 
@@ -209,31 +203,78 @@ export default function MyTicketsPage() {
 
         <main className="scrollbar-hidden min-h-0 flex-1 touch-pan-y overscroll-contain overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-8 lg:px-10">
           <div className="mx-auto max-w-7xl">
-          {visibleTickets.length ? (
+          {isRequestsLoading ? (
             <div className="grid gap-3">
-              {visibleTickets.map((ticket) => (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTicket(ticket)}
-                  className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-colors duration-100 hover:bg-[#f8fafc] sm:gap-4 sm:p-5"
-                  key={ticket.id}
-                >
-                  <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#2166f3] sm:h-11 sm:w-11">
-                      {ticket.type === 'Installation' ? <CalendarDays size={19} /> : <Wrench size={19} />}
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="truncate text-lg font-bold text-slate-800 sm:text-xl">{ticket.id}</h2>
-                      <p className="mt-1 text-sm leading-tight text-slate-600 sm:leading-normal">{formatVisitDateTime(ticket)}</p>
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <span className="h-10 w-10 animate-pulse rounded-xl bg-slate-200 sm:h-11 sm:w-11" />
+                    <div className="space-y-2">
+                      <span className="block h-5 w-28 animate-pulse rounded bg-slate-200" />
+                      <span className="block h-3.5 w-36 animate-pulse rounded bg-slate-100" />
                     </div>
                   </div>
-                  <Badge
-                    value={formatTicketStatus(ticket.status)}
-                    compact={ticket.type === 'Installation'}
-                    className="max-w-[7.5rem] shrink-0 justify-center whitespace-normal break-words px-2 text-center text-[10px] leading-3 sm:max-w-none sm:whitespace-nowrap sm:px-2.5 sm:text-xs sm:leading-normal"
-                  />
-                </button>
+                  <span className="h-6 w-20 animate-pulse rounded-full bg-slate-200" />
+                </div>
               ))}
+            </div>
+          ) : visibleTickets.length ? (
+            <div className="grid gap-3 pb-6">
+              {visibleTickets.map((ticket) => {
+                const isInstallation = ticket.type === 'Installation';
+                const title = isInstallation
+                  ? 'Home Fiber Installation'
+                  : ticket.subject || ticket.type.replace(/_/g, ' ');
+                const visitText = formatVisitDateTime(ticket);
+                const isUnscheduled = visitText === 'Not scheduled yet';
+
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTicket(ticket)}
+                    className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-2xs transition-all duration-150 hover:border-blue-200 hover:bg-[#f8fbff] hover:shadow-sm sm:gap-4 sm:p-5"
+                    key={`${ticket.type}-${ticket.id}`}
+                  >
+                    <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#2166f3] transition-colors">
+                        {isInstallation ? <CalendarDays size={20} /> : <Wrench size={20} />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 sm:px-2 sm:text-[11px]">
+                            #{ticket.id}
+                          </span>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[11px]">
+                            {isInstallation ? 'Installation' : 'Repair'}
+                          </span>
+                        </div>
+                        <h2 className="mt-1 truncate text-base font-bold text-slate-900 sm:text-lg">
+                          {title}
+                        </h2>
+                        <p
+                          className={`mt-1 flex items-center gap-1.5 text-xs sm:text-sm ${
+                            isUnscheduled ? 'text-slate-400' : 'font-medium text-slate-600'
+                          }`}
+                        >
+                          <Clock3 size={13} className="shrink-0 text-slate-400" />
+                          <span className="truncate">{visitText}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge
+                        value={formatTicketStatus(ticket.status)}
+                        compact={isInstallation}
+                        className="max-w-[7.5rem] shrink-0 justify-center whitespace-normal break-words px-2.5 py-1 text-center text-[10px] leading-3 sm:max-w-none sm:whitespace-nowrap sm:px-3 sm:text-xs sm:leading-normal"
+                      />
+                      <ChevronRight
+                        size={16}
+                        className="hidden text-slate-300 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#2166f3] sm:block"
+                      />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <div className="flex min-h-96 flex-col items-center justify-center text-center">
@@ -247,13 +288,13 @@ export default function MyTicketsPage() {
         {selectedTicket && (
           <div className="fixed inset-0 z-50 bg-slate-950/30" onMouseDown={() => setSelectedTicket(null)}>
             <section
-              className="absolute inset-y-0 right-0 w-full max-w-245 overflow-y-auto bg-[#edf3ff] p-0 shadow-2xl"
+              className="absolute inset-y-0 right-0 flex w-full max-w-245 flex-col overflow-hidden bg-[#eef4fb] p-0 shadow-2xl"
               onMouseDown={(event) => event.stopPropagation()}
             >
-              <div className="flex h-full flex-col">
-                <div className="flex items-center justify-between bg-[#2447b6] px-5 py-6 text-white sm:px-8 lg:px-10">
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-5 py-5 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10">
                   <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-white/15">
+                    <span className="grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-white/12">
                       {selectedTicket.type === 'Installation' ? <CalendarDays size={18} /> : <Wrench size={18} />}
                     </span>
                     <div>
@@ -265,13 +306,13 @@ export default function MyTicketsPage() {
                   <button
                     aria-label="Close request details"
                     onClick={() => setSelectedTicket(null)}
-                    className="rounded-full bg-white/15 p-2 transition-colors duration-150 hover:bg-white/20"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20"
                   >
-                    <X size={20} />
+                    <X size={19} />
                   </button>
                 </div>
 
-                <div className="flex-1 space-y-4 bg-[#eef4fb] p-4 pb-20 sm:p-6">
+                <div className="scrollbar-hidden min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#eef4fb] p-4 pb-20 sm:p-6">
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs">
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Work order number</p>
                     <span className="rounded-lg bg-blue-50 px-3 py-1 font-mono text-sm font-bold text-[#2166f3]">
@@ -313,7 +354,7 @@ export default function MyTicketsPage() {
 
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
                     <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
-                      <span className="grid h-8 w-8 place-items-center rounded-lg bg-violet-50 text-violet-600">
+                      <span className="grid h-8 w-8 place-items-center rounded-lg bg-blue-50 text-[#2166f3]">
                         <Wrench size={16} />
                       </span>
                       <h3 className="text-base font-bold text-slate-900">Request details</h3>

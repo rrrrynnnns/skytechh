@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { ArrowLeft, CalendarDays, FileText as LucideFileText } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, CalendarDays, Check, ChevronRight, FileText as LucideFileText } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { PortalShell } from '@/app/components/PortalShell';
+import { Badge } from '@/app/components/Badge';
+import { useSubscriberAccount, useSubscriberBills } from '@/app/subscriber/use-subscriber-data';
 
 type Bill = {
   id: string;
@@ -51,38 +53,27 @@ function formatBillingCycle(billingPeriod: string) {
 
 export default function TransactionsPage() {
   const [activeTab, setActiveTab] = useState<'Pending' | 'History'>('Pending');
-  const [bills, setBills] = useState<Bill[]>([]);
-  const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
-  const [subscriberName, setSubscriberName] = useState('Subscriber');
-  const [subscriberId, setSubscriberId] = useState('');
-  const [subscriberAddress, setSubscriberAddress] = useState('');
+  const [selectedBillId, setSelectedBillId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('bill') : null,
+  );
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isDownloadingOr, setIsDownloadingOr] = useState(false);
   const [historyRange, setHistoryRange] = useState('Last 3 months');
   const [isHistoryMenuOpen, setIsHistoryMenuOpen] = useState(false);
 
-  useEffect(() => {
-    fetch('/api/account')
-      .then((response) => response.json())
-      .then((result) => {
-        if (result.data?.name) setSubscriberName(result.data.name);
-        if (result.data?.id) setSubscriberId(result.data.id);
-        if (result.data?.address) setSubscriberAddress(result.data.address);
-      })
-      .catch(() => undefined);
+  const accountQuery = useSubscriberAccount();
+  const billsQuery = useSubscriberBills();
 
-    fetch('/api/bills')
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data)) {
-          setBills(result.data);
-          const selectedId = new URLSearchParams(window.location.search).get('bill');
-          const requestedBill = result.data.find((bill: Bill) => bill.id === selectedId);
-          if (requestedBill) setSelectedBill(requestedBill);
-        }
-      })
-      .catch(() => undefined);
-  }, []);
+  const bills: Bill[] = useMemo(() => billsQuery.data ?? [], [billsQuery.data]);
+  const selectedBill = useMemo(
+    () => (selectedBillId ? bills.find((bill) => bill.id === selectedBillId) ?? null : null),
+    [bills, selectedBillId],
+  );
+  const setSelectedBill = (bill: Bill | null) => setSelectedBillId(bill ? bill.id : null);
+  const isBillsLoading = billsQuery.isLoading && !billsQuery.data;
+  const subscriberName = accountQuery.data?.name || 'Subscriber';
+  const subscriberId = accountQuery.data?.id || '';
+  const subscriberAddress = accountQuery.data?.address || '';
 
   function wrapCanvasLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
     const words = text.split(/\s+/).filter(Boolean);
@@ -592,26 +583,79 @@ export default function TransactionsPage() {
     return (
       <PortalShell role="subscriber">
         <div className="flex h-[calc(100svh-4rem)] flex-col overflow-hidden bg-[#eef4fb]">
-          <header className="flex shrink-0 items-center gap-3 bg-[#2447b6] px-5 py-5 text-white sm:px-8 lg:px-10">
-            <button type="button" onClick={() => setSelectedBill(null)} aria-label="Back to transactions" className="rounded-full bg-white/15 p-2">
-              <ArrowLeft size={20} />
+          <header style={{ height: 76, minHeight: 76 }} className="flex shrink-0 items-center gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10">
+            <button type="button" onClick={() => setSelectedBill(null)} aria-label="Back to transactions" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20">
+              <ArrowLeft size={19} />
             </button>
-            <h1 className="text-xl font-bold">Bill Details</h1>
+            <h1 className="text-lg font-bold leading-tight sm:text-xl">Bill Details</h1>
           </header>
           <main className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10">
-            <section className="mx-auto max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 px-6 py-6 sm:px-8">
-                <h2 className="text-2xl font-bold text-[#2447b6]">{subscriberName}</h2>
-                <p className="mt-1 text-base font-semibold text-slate-500">{formatBillingCycle(selectedBill.billingPeriod)}</p>
-              </div>
-              <div className="px-6 py-7 text-center sm:px-8">
-                <p className="text-base font-semibold text-slate-500">Total amount to pay</p>
-                <p className="mt-2 text-4xl font-bold text-[#2447b6]">₱{selectedBill.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</p>
-                <Link href="/subscriber/pay-bills" className="mt-6 block rounded-xl bg-[#2f68e6] px-5 py-3 text-base font-bold text-white transition hover:bg-[#2258d1]">
-                  Pay Now
-                </Link>
-              </div>
-            </section>
+            <div className="mx-auto max-w-md space-y-4">
+              <section className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Subscriber</p>
+                    <h2 className="mt-0.5 text-lg font-bold text-slate-900">{subscriberName}</h2>
+                    {subscriberId ? (
+                      <span className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                        {subscriberId}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Badge
+                    value={selectedBill.status === 'Pending_Confirmation' ? 'Pending' : selectedBill.status}
+                    className="shrink-0"
+                  />
+                </div>
+
+                <div className="space-y-5 p-5 sm:p-6">
+                  <div className="rounded-2xl border border-blue-100/80 bg-[#f8faff] px-5 py-6 text-center">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Total amount to pay
+                    </p>
+                    <p className="mt-2 text-4xl font-bold tabular-nums text-[#2447b6]">
+                      ₱{selectedBill.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-500 shadow-2xs">
+                      <CalendarDays size={13} className="text-[#2166f3]" />
+                      <span>{formatBillingCycle(selectedBill.billingPeriod)}</span>
+                    </p>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-slate-50/60 px-4 text-xs">
+                    <div className="flex items-center justify-between gap-3 py-3">
+                      <span className="text-slate-400">Bill Reference</span>
+                      <span className="font-mono font-semibold text-slate-700">#{selectedBill.id}</span>
+                    </div>
+                    {accountQuery.data?.planName ? (
+                      <div className="flex items-center justify-between gap-3 py-3">
+                        <span className="text-slate-400">Internet Plan</span>
+                        <span className="font-semibold text-slate-800">{accountQuery.data.planName}</span>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between gap-3 py-3">
+                      <span className="text-slate-400">Due Date</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedBill.dueDate && !Number.isNaN(new Date(selectedBill.dueDate).getTime())
+                          ? new Date(selectedBill.dueDate).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })
+                          : 'End of month'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <Link
+                    href="/subscriber/pay-bills"
+                    className="flex h-12 w-full items-center justify-center rounded-xl bg-[#2166f3] px-5 text-sm font-bold text-white shadow-sm shadow-blue-500/25 transition-colors hover:bg-[#1d57d6]"
+                  >
+                    {selectedBill.status === 'Pending_Confirmation' ? 'View Payment Status' : 'Pay Now'}
+                  </Link>
+                </div>
+              </section>
+            </div>
           </main>
         </div>
       </PortalShell>
@@ -621,79 +665,108 @@ export default function TransactionsPage() {
   return (
     <PortalShell role="subscriber">
       <div className="flex h-[calc(100svh-4rem)] flex-col overflow-hidden bg-[#f7f9fc]">
-        <header className="flex shrink-0 items-center gap-3 bg-[#2447b6] px-5 py-6 text-white sm:px-8 lg:px-10">
-          <Link href="/subscriber/my-account" aria-label="Back to home" className="rounded-full bg-white/15 p-2">
-            <ArrowLeft size={20} />
+        <header style={{ height: 76, minHeight: 76 }} className="flex shrink-0 items-center gap-3 bg-gradient-to-r from-[#1240ad] via-[#1940a4] to-[#1d3c8e] px-4 py-3 text-white shadow-md shadow-blue-950/20 sm:px-8 lg:px-10">
+          <Link href="/subscriber/my-account" aria-label="Back to home" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 transition-colors duration-150 hover:bg-white/20">
+            <ArrowLeft size={19} />
           </Link>
-          <h1 className="text-2xl font-bold">My Transactions</h1>
+          <h1 className="text-lg font-bold leading-tight sm:text-xl">My Transactions</h1>
         </header>
 
         <div className="shrink-0 border-b border-slate-200 bg-white px-5 sm:px-8 lg:px-10">
-          <div className="flex gap-8">
+          <div className="mx-auto flex max-w-7xl gap-8">
             <button
               type="button"
               onClick={() => setActiveTab('Pending')}
-              className={`border-b-2 px-0 py-5 text-sm font-semibold ${activeTab === 'Pending' ? 'border-[#2f68e6] text-[#2f68e6]' : 'border-transparent text-slate-400'}`}
+              className={`border-b-2 px-0 py-4 text-sm font-semibold transition-colors duration-150 ${activeTab === 'Pending' ? 'border-[#2166f3] text-[#2166f3]' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
             >
               Pending
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('History')}
-              className={`border-b-2 px-0 py-5 text-sm font-semibold ${activeTab === 'History' ? 'border-[#2f68e6] text-[#2f68e6]' : 'border-transparent text-slate-400'}`}
+              className={`border-b-2 px-0 py-4 text-sm font-semibold transition-colors duration-150 ${activeTab === 'History' ? 'border-[#2166f3] text-[#2166f3]' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
             >
               History
             </button>
           </div>
         </div>
 
-        <main className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 lg:px-10">
+        <main className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 py-5 pb-20 sm:px-8 lg:px-10">
+          <div className="mx-auto max-w-7xl">
           {activeTab === 'Pending' ? (
-            pending ? (
-              <button type="button" onClick={() => setSelectedBill(pending)} className="block w-full rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-[#2f68e6] hover:shadow-md">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <FileText size={35} className="text-[#2447b6]" />
+            isBillsLoading ? (
+              <div className="space-y-3">
+                {[0, 1].map((item) => (
+                  <div key={item} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center gap-4">
+                      <span className="h-9 w-9 animate-pulse rounded-lg bg-slate-200" />
+                      <div className="space-y-2">
+                        <span className="block h-3 w-20 animate-pulse rounded bg-slate-100" />
+                        <span className="block h-6 w-28 animate-pulse rounded bg-slate-200" />
+                      </div>
+                    </div>
+                    <span className="h-4 w-24 animate-pulse rounded bg-slate-100" />
+                  </div>
+                ))}
+              </div>
+            ) : pending ? (
+              <button type="button" onClick={() => setSelectedBill(pending)} className="group block w-full rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-2xs transition-all duration-150 hover:border-blue-200 hover:bg-[#f8fbff] hover:shadow-sm sm:p-5">
+                <div className="flex items-center justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-3.5 sm:gap-4">
+                    <FileText size={35} className="shrink-0 text-[#2447b6]" />
                     <div>
-                      <p className="text-xs text-slate-400">Amount to Pay</p>
-                      <p className="mt-1 text-2xl font-bold text-[#2447b6]">₱{pending.amount.toLocaleString()}.00</p>
+                      <p className="text-xs font-medium text-slate-400">Amount to Pay</p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-[#2447b6] sm:text-2xl">₱{pending.amount.toLocaleString()}.00</p>
                     </div>
                   </div>
-                  <div className="text-left text-xs leading-4 text-slate-400 sm:text-right sm:text-sm sm:leading-5">
-                    <p className="sm:hidden">{formatBillingCycleParts(pending.billingPeriod).start} to</p>
-                    <p className="sm:hidden">{formatBillingCycleParts(pending.billingPeriod).end}</p>
-                    <p className="hidden sm:block">{formatBillingCycle(pending.billingPeriod)}</p>
+                  <div className="flex items-center gap-2">
+                    <div className="text-right text-xs leading-4 text-slate-400 sm:text-sm sm:leading-5">
+                      <p className="sm:hidden">{formatBillingCycleParts(pending.billingPeriod).start} to</p>
+                      <p className="sm:hidden">{formatBillingCycleParts(pending.billingPeriod).end}</p>
+                      <p className="hidden sm:block">{formatBillingCycle(pending.billingPeriod)}</p>
+                    </div>
+                    <ChevronRight size={16} className="hidden text-slate-300 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#2166f3] sm:block" />
                   </div>
                 </div>
               </button>
             ) : (
-              <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-500">No pending bills.</p>
+              <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center">
+                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-blue-50 text-[#2166f3]">
+                  <CalendarDays size={26} />
+                </div>
+                <p className="mt-4 text-base font-bold text-slate-900">No pending bills</p>
+                <p className="mt-1 text-sm text-slate-500">You&apos;re all caught up on your current billing cycle.</p>
+              </div>
             )
           ) : (
-            <div className="space-y-5">
-              <div className="space-y-3">
-                <p className="text-base text-slate-500">Showing transactions for the</p>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Showing transactions for</p>
 
                 <div className="relative">
                   <button
                     type="button"
                     aria-expanded={isHistoryMenuOpen}
                     onClick={() => setIsHistoryMenuOpen((current) => !current)}
-                    className="relative z-10 flex w-full items-center justify-between rounded-[14px] border-2 border-[#2f68e6] bg-white px-4 py-4 text-left shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#2f68e6]/30"
+                    className={`relative z-10 flex w-full items-center justify-between rounded-2xl border bg-white px-4 py-3 text-left shadow-2xs transition-all focus:outline-none ${
+                      isHistoryMenuOpen
+                        ? 'border-[#2166f3] ring-2 ring-blue-100'
+                        : 'border-slate-200 hover:border-blue-300'
+                    }`}
                   >
                     <span className="flex items-center gap-3">
-                      <span className="flex items-center justify-center text-[#2f68e6]">
-                        <CalendarDays size={24} />
+                      <span className="grid h-9 w-9 place-items-center rounded-xl bg-blue-50 text-[#2166f3]">
+                        <CalendarDays size={18} />
                       </span>
-                      <span className="text-[19px] font-semibold text-[#2447b6]">{historyRange}</span>
+                      <span className="text-sm font-bold text-slate-900 sm:text-base">{historyRange}</span>
                     </span>
 
-                    <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#edf4ff] text-[#2f68e6]">
+                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-50 text-slate-500">
                       <svg
                         viewBox="0 0 20 20"
                         fill="none"
                         xmlns="http://www.w3.org/2000/svg"
-                        className={`h-5 w-5 transition-transform ${isHistoryMenuOpen ? 'rotate-180' : ''}`}
+                        className={`h-4 w-4 transition-transform duration-150 ${isHistoryMenuOpen ? 'rotate-180 text-[#2166f3]' : ''}`}
                       >
                         <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
@@ -701,63 +774,90 @@ export default function TransactionsPage() {
                   </button>
 
                   {isHistoryMenuOpen ? (
-                    <div className="absolute left-0 right-0 top-[calc(100%-4px)] z-30 overflow-hidden rounded-[14px] border-2 border-[#2f68e6] bg-white shadow-[0_12px_24px_rgba(36,71,182,0.12)]">
-                      {historyOptions.map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => {
-                            setHistoryRange(option);
-                            setIsHistoryMenuOpen(false);
-                          }}
-                          className={`block w-full px-5 py-4 text-left text-lg font-semibold transition ${option === historyRange ? 'bg-[#edf4ff] text-[#2447b6]' : 'text-[#2447b6] hover:bg-sky-50'}`}
-                        >
-                          {option}
-                        </button>
-                      ))}
+                    <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10">
+                      {historyOptions.map((option) => {
+                        const selected = option === historyRange;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => {
+                              setHistoryRange(option);
+                              setIsHistoryMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
+                              selected ? 'bg-blue-50 text-[#2166f3]' : 'text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span>{option}</span>
+                            {selected ? <Check size={16} className="text-[#2166f3]" /> : null}
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : null}
                 </div>
               </div>
 
-              {history.length ? (
-                <div className="mt-2 space-y-5">
+              {isBillsLoading ? (
+                <div className="mt-2 space-y-3">
+                  {[0, 1, 2].map((item) => (
+                    <div key={item} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <div className="flex items-center gap-4">
+                        <span className="h-9 w-9 animate-pulse rounded-lg bg-slate-200" />
+                        <div className="space-y-2">
+                          <span className="block h-3 w-20 animate-pulse rounded bg-slate-100" />
+                          <span className="block h-6 w-28 animate-pulse rounded bg-slate-200" />
+                        </div>
+                      </div>
+                      <span className="h-4 w-24 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : history.length ? (
+                <div className="space-y-3">
                   {history.map((bill) => (
-                    <button type="button" key={bill.id} onClick={() => setSelectedBill(bill)} className="block w-full rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-[#2f68e6] hover:shadow-md">
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                          <FileText size={36} className="text-[#2447b6]" pesoColor="emerald" />
+                    <button type="button" key={bill.id} onClick={() => setSelectedBill(bill)} className="group block w-full rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-2xs transition-all duration-150 hover:border-blue-200 hover:bg-[#f8fbff] hover:shadow-sm sm:p-5">
+                      <div className="flex items-center justify-between gap-3 sm:gap-4">
+                        <div className="flex items-center gap-3.5 sm:gap-4">
+                          <FileText size={36} className="shrink-0 text-[#2447b6]" pesoColor="emerald" />
                           <div>
-                            <p className="text-xs text-slate-400">Amount paid</p>
-                            <p className="mt-1 text-2xl font-bold leading-none text-[#2447b6]">₱{bill.amount.toLocaleString()}.00</p>
+                            <p className="text-xs font-medium text-slate-400">Amount paid</p>
+                            <p className="mt-1 text-xl font-bold leading-none tabular-nums text-[#2447b6] sm:text-2xl">₱{bill.amount.toLocaleString()}.00</p>
                           </div>
                         </div>
-                        <div className="text-left text-xs leading-4 text-slate-400 sm:text-right sm:text-sm sm:leading-5">
-                          <p className="sm:hidden">{formatBillingCycleParts(bill.billingPeriod).start} to</p>
-                          <p className="sm:hidden">{formatBillingCycleParts(bill.billingPeriod).end}</p>
-                          <p className="hidden sm:block">{formatBillingCycle(bill.billingPeriod)}</p>
+                        <div className="flex items-center gap-2">
+                          <div className="text-right text-xs leading-4 text-slate-400 sm:text-sm sm:leading-5">
+                            <p className="sm:hidden">{formatBillingCycleParts(bill.billingPeriod).start} to</p>
+                            <p className="sm:hidden">{formatBillingCycleParts(bill.billingPeriod).end}</p>
+                            <p className="hidden sm:block">{formatBillingCycle(bill.billingPeriod)}</p>
+                          </div>
+                          <ChevronRight size={16} className="hidden text-slate-300 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#2166f3] sm:block" />
                         </div>
                       </div>
                     </button>
                   ))}
 
                   {hasVisibleHistory ? (
-                    <div className="flex flex-col items-center justify-center gap-3 px-2 py-8 text-center">
-                      <p className="text-[22px] font-bold text-[#2447b6] sm:text-[30px]">&ldquo;You&apos;ve reached the end!&rdquo;</p>
-                      <p className="text-sm text-slate-500 sm:text-lg">We clear bill statements that are older than 12 months.</p>
+                    <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-6 text-center">
+                      <span className="h-1 w-10 rounded-full bg-slate-200" />
+                      <p className="mt-2 text-sm font-bold text-[#2447b6]">You&apos;ve reached the end</p>
+                      <p className="text-xs text-slate-400">We clear bill statements that are older than 12 months.</p>
                     </div>
                   ) : null}
                 </div>
               ) : (
-                <div className="mt-8 flex min-h-[360px] flex-col items-center justify-center gap-5 text-center">
-                  <div className="flex h-24 w-24 items-center justify-center rounded-[18px] bg-[#dfeaf7] text-[#9bb7d8] opacity-90">
-                    <CalendarDays size={42} />
+                <div className="mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center">
+                  <div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#dfeaf7] text-[#2166f3]">
+                    <CalendarDays size={30} />
                   </div>
-                  <p className="text-3xl font-bold text-[#2447b6]">No transactions yet.</p>
+                  <p className="mt-4 text-lg font-bold text-[#2447b6]">No transactions yet</p>
+                  <p className="mt-1 text-sm text-slate-500">Your paid bills and official receipts will appear here.</p>
                 </div>
               )}
             </div>
           )}
+          </div>
         </main>
       </div>
     </PortalShell>
