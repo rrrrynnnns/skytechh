@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, FileText, Plus, Router, Wrench, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, FileText, Gauge, Plus, Receipt, Router, WifiOff, Wrench, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { Badge } from '@/app/components/Badge';
@@ -26,9 +26,9 @@ type Ticket = {
 };
 
 const requestTypes = [
-  ['Billing_Inquiry', 'Billing Inquiry'],
-  ['No_Internet_Connection', 'No Internet Connection'],
-  ['Slow_Internet_Connection', 'Slow Internet Connection'],
+  ['Billing_Inquiry', 'Billing Inquiry', 'Statement, payment, or receipt help', Receipt],
+  ['No_Internet_Connection', 'No Internet Connection', 'Red LOS light or complete outage', WifiOff],
+  ['Slow_Internet_Connection', 'Slow Internet Connection', 'Buffering, high ping, or drops', Gauge],
 ] as const;
 
 function formatVisitDateTime(ticket: Ticket) {
@@ -271,64 +271,106 @@ export default function MyTicketsPage() {
                   </button>
                 </div>
 
-                <div className="flex-1 bg-[#edf3ff] px-4 py-5 sm:px-6">
-                  <div className="mb-5 flex items-end justify-between gap-4 rounded-xl bg-white/70 px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Work order number</p>
-                    <p className="text-lg font-bold leading-none text-slate-900">{selectedTicket.id}</p>
+                <div className="flex-1 space-y-4 bg-[#eef4fb] p-4 pb-20 sm:p-6">
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Work order number</p>
+                    <span className="rounded-lg bg-blue-50 px-3 py-1 font-mono text-sm font-bold text-[#2166f3]">
+                      #{selectedTicket.id}
+                    </span>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h3 className="text-2xl font-bold text-slate-800">Work order details</h3>
-                    <div className="mt-5 space-y-4">
-                      <div>
-                        <p className="text-sm text-slate-500">Technician visit date and time</p>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                    <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                      <span className="grid h-8 w-8 place-items-center rounded-lg bg-blue-50 text-[#2166f3]">
+                        <CalendarDays size={16} />
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900">Work order details</h3>
+                    </div>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Technician visit date &amp; time
+                        </p>
                         {selectedVisitDateTime ? (
-                          <p className="mt-1 text-lg font-semibold text-slate-800">{selectedVisitDateTime}</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">{selectedVisitDateTime}</p>
                         ) : (
-                          <p className="mt-1 text-sm text-slate-400">Not scheduled yet</p>
+                          <p className="mt-1 text-sm font-medium text-slate-400">Not scheduled yet</p>
                         )}
                       </div>
 
-                      <div>
-                        <p className="text-sm text-slate-500">Technician</p>
-                        <p className="mt-1 text-lg font-semibold text-slate-800">
+                      <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Technician</p>
+                        <p
+                          className={`mt-1 text-sm font-semibold ${
+                            selectedTicket.technicianName ? 'text-slate-900' : 'font-medium text-slate-400'
+                          }`}
+                        >
                           {selectedTicket.technicianName || 'Not assigned yet'}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h3 className="text-2xl font-bold text-slate-800">Request details</h3>
-                    <div className="mt-5 space-y-4">
-                      <div>
-                        <p className="text-sm text-slate-500">Name</p>
-                        <p className="mt-1 text-lg font-semibold text-slate-800">{selectedTicket.subscriberName || 'Not available'}</p>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                    <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                      <span className="grid h-8 w-8 place-items-center rounded-lg bg-violet-50 text-violet-600">
+                        <Wrench size={16} />
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900">Request details</h3>
+                    </div>
+                    <div className="mt-4 space-y-3.5">
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Name</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {selectedTicket.subscriberName || 'Not available'}
+                          </p>
+                        </div>
+
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            {selectedTicket.type === 'Installation' ? 'Service Type' : 'Concern'}
+                          </p>
+                          <span className="mt-1 inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#2166f3]">
+                            {selectedTicket.type === 'Installation' ? 'Installation' : selectedTicket.subject}
+                          </span>
+                        </div>
                       </div>
 
-                      <div>
-                        <p className="text-sm text-slate-500">Address</p>
-                        <p className="mt-1 text-lg font-semibold text-slate-800">{selectedTicket.subscriberAddress || 'No address provided'}</p>
+                      <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Service address
+                        </p>
+                        <p className="mt-1 text-sm font-medium leading-relaxed text-slate-800">
+                          {selectedTicket.subscriberAddress || 'No address provided'}
+                        </p>
                       </div>
 
-                      <div>
-                        <p className="text-sm text-slate-500">{selectedTicket.type === 'Installation' ? 'Service Type' : 'Concern'}</p>
-                        <p className="mt-1 text-lg font-semibold text-slate-800">{selectedTicket.type === 'Installation' ? 'Installation' : selectedTicket.subject}</p>
-                      </div>
+                      {selectedTicket.type !== 'Installation' && (
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Description
+                          </p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {selectedTicket.type.replace(/_/g, ' ')}
+                          </p>
+                        </div>
+                      )}
 
-                      {selectedTicket.type !== 'Installation' && <div>
-                        <p className="text-sm text-slate-500">Description</p>
-                        <p className="mt-1 text-lg font-semibold text-slate-800">{selectedTicket.type.replace(/_/g, ' ')}</p>
-                      </div>}
-
-                      {selectedTicket.type !== 'Installation' && <div>
-                        <p className="text-sm text-slate-500">Details</p>
-                        {selectedTicket.details || selectedTicket.description ? (
-                          <p className="mt-1 whitespace-pre-line text-base leading-7 text-slate-700">{selectedTicket.details || selectedTicket.description}</p>
-                        ) : (
-                          <p className="mt-1 text-lg font-semibold text-slate-800">No additional details provided.</p>
-                        )}
-                      </div>}
+                      {selectedTicket.type !== 'Installation' && (
+                        <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Details</p>
+                          {selectedTicket.details || selectedTicket.description ? (
+                            <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                              {selectedTicket.details || selectedTicket.description}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-sm font-medium text-slate-400">
+                              No additional details provided.
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -339,80 +381,127 @@ export default function MyTicketsPage() {
 
         {isFormOpen && (
           <div
-            className="modal-overlay fixed inset-0 z-50 flex items-end bg-slate-950/45"
+            className="modal-overlay fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 backdrop-blur-[1px] sm:items-center sm:p-5"
             onMouseDown={() => !isSubmitting && setIsFormOpen(false)}
           >
             <section
-              className="modal-panel max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 sm:p-6"
+              className="modal-panel max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6"
               onMouseDown={(event) => event.stopPropagation()}
             >
-              <div className="mx-auto mb-5 h-1 w-12 rounded-full bg-slate-200" />
+              <div className="mx-auto mb-4 h-1 w-12 rounded-full bg-slate-200 sm:hidden" />
 
-              <div className="flex items-start justify-between border-b border-slate-100 pb-5">
-                <div>
-                  <h2 className="text-xl font-bold">New Support Request</h2>
-                  <p className="mt-1 text-sm text-slate-400">Tell us about your concern</p>
+              <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#2166f3]">
+                    <Router size={20} />
+                  </span>
+                  <div>
+                    <h2 className="text-lg font-bold tracking-tight text-slate-950">New Support Request</h2>
+                    <p className="text-xs text-slate-500">Tell us about your concern and our team will assist you.</p>
+                  </div>
                 </div>
 
                 <button
+                  type="button"
                   aria-label="Close request form"
-                  onClick={() => setIsFormOpen(false)}
-                  className="rounded-lg p-2 text-slate-500 transition-colors duration-150 hover:bg-[#f1f5f9]"
+                  onClick={() => !isSubmitting && setIsFormOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
                 >
-                  <X size={20} />
+                  <X size={18} />
                 </button>
               </div>
 
-              <form onSubmit={submit} className="mt-5 space-y-5">
+              <form onSubmit={submit} className="mt-5 space-y-4">
                 <fieldset>
-                  <legend className="text-xs font-bold uppercase tracking-wider text-slate-500">Request type</legend>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {requestTypes.map(([value, label]) => (
-                      <button
-                        type="button"
-                        key={value}
-                        onClick={() => setType(value)}
-                        className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left text-sm font-semibold transition-all duration-150 ${
-                          type === value ? 'border-[#6694ff] bg-blue-50 text-[#2166f3]' : 'border-slate-100 bg-slate-50 text-slate-500'
-                        }`}
-                      >
-                        <Router size={18} />
-                        {label}
-                      </button>
-                    ))}
+                  <legend className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Request type
+                  </legend>
+                  <div className="mt-2.5 grid gap-2.5">
+                    {requestTypes.map(([value, label, hint, TypeIcon]) => {
+                      const active = type === value;
+                      return (
+                        <button
+                          type="button"
+                          key={value}
+                          onClick={() => setType(value)}
+                          className={`flex items-center gap-3.5 rounded-xl border p-3 text-left transition-all ${
+                            active
+                              ? 'border-[#2166f3] bg-blue-50/70 ring-2 ring-blue-100'
+                              : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-white'
+                          }`}
+                        >
+                          <span
+                            className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${
+                              active ? 'bg-[#2166f3] text-white' : 'bg-white text-slate-500 border border-slate-200'
+                            }`}
+                          >
+                            <TypeIcon size={17} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className={`block text-sm font-bold ${active ? 'text-[#2166f3]' : 'text-slate-800'}`}>
+                              {label}
+                            </span>
+                            <span className="block text-xs text-slate-500">{hint}</span>
+                          </span>
+                          <span
+                            className={`h-4 w-4 shrink-0 rounded-full border-2 ${
+                              active ? 'border-[#2166f3] bg-[#2166f3] ring-2 ring-inset ring-white' : 'border-slate-300'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
                 </fieldset>
 
-                <label className="block text-sm font-semibold">
-                  Subject *
+                <label className="block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Subject *</span>
                   <input
                     required
                     name="subject"
                     placeholder="Brief description of your concern"
-                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#2166f3] focus:bg-white focus:ring-2 focus:ring-blue-100"
                   />
                 </label>
 
-                <label className="block text-sm font-semibold">
-                  Details *
+                <label className="block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Details *</span>
                   <textarea
                     required
                     name="description"
-                    rows={5}
-                    placeholder="Describe the issue in detail"
-                    className="mt-2 w-full resize-none rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none"
+                    rows={4}
+                    placeholder="Describe the issue in detail (e.g. router lights, affected devices)..."
+                    className="mt-1.5 w-full resize-none rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#2166f3] focus:bg-white focus:ring-2 focus:ring-blue-100"
                   />
                 </label>
 
-                {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+                  >
+                    {error}
+                  </p>
+                )}
 
-                <button
-                  disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2161f2] px-5 py-4 text-base font-bold text-white transition-colors duration-150 hover:bg-[#1652dc]"
-                >
-                  {isSubmitting && <Spinner />}
-                  {isSubmitting ? 'Submitting...' : 'Submit Request'}
-                </button>
+                <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setIsFormOpen(false)}
+                    className="h-12 w-full rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50 sm:w-auto sm:flex-1"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#2166f3] px-5 text-sm font-bold text-white shadow-sm shadow-blue-500/25 transition-colors hover:bg-[#1d57d6] disabled:opacity-60 sm:w-auto sm:flex-[1.5]"
+                  >
+                    {isSubmitting && <Spinner />}
+                    {isSubmitting ? 'Submitting...' : 'Submit Request'}
+                  </button>
+                </div>
               </form>
             </section>
           </div>

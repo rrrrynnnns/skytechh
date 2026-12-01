@@ -29,11 +29,14 @@ function notificationTone() {
   return 'bg-blue-50 text-[#2166f3]';
 }
 
-function normalizeNotificationType(type: string) {
-  if (['reminder', 'installation', 'booking', 'assignment', 'task'].includes(type)) return 'reminder';
-  if (['transaction', 'billing'].includes(type)) return 'transaction';
-  if (['advisory', 'system', 'update'].includes(type)) return 'advisory';
-  return type;
+function normalizeNotificationType(type: string, title = '') {
+  const normalized = type.toLowerCase();
+  if (['reminder', 'installation', 'booking', 'assignment', 'task'].includes(normalized)) return 'reminder';
+  if (['transaction', 'billing'].includes(normalized)) return 'transaction';
+  if (['advisory', 'system', 'update', 'maintenance'].includes(normalized) || title.toLowerCase().includes('maintenance')) {
+    return 'advisory';
+  }
+  return normalized;
 }
 
 export default function SubscriberNotificationsPage() {
@@ -42,7 +45,7 @@ export default function SubscriberNotificationsPage() {
   const [isMarkingRead, setIsMarkingRead] = useState(false);
 
   useEffect(() => {
-    fetch('/api/notifications').then(async (response) => { if (!response.ok) return; const result = await response.json(); if (Array.isArray(result.data)) setNotifications(result.data.map((item: NotificationItem) => ({ ...item, type: normalizeNotificationType(item.type) }))); }).catch(() => undefined);
+    fetch('/api/notifications').then(async (response) => { if (!response.ok) return; const result = await response.json(); if (Array.isArray(result.data)) setNotifications(result.data.map((item: NotificationItem) => ({ ...item, type: normalizeNotificationType(item.type, item.title) }))); }).catch(() => undefined);
   }, []);
 
   async function markAllRead() {

@@ -35,18 +35,18 @@ const historyRangeMonths: Record<string, number> = {
 };
 
 function formatBillingCycleParts(billingPeriod: string) {
-	const [year, month] = billingPeriod.split('-').map(Number);
-	const start = new Date(year, month - 1, 10);
-	const end = new Date(year, month, 9);
-	return {
-		start: start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-		end: end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-	};
+  const [year, month] = billingPeriod.split('-').map(Number);
+  const start = new Date(year, month - 1, 10);
+  const end = new Date(year, month, 9);
+  return {
+    start: start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    end: end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+  };
 }
 
 function formatBillingCycle(billingPeriod: string) {
-	const cycle = formatBillingCycleParts(billingPeriod);
-	return `${cycle.start} to ${cycle.end}`;
+  const cycle = formatBillingCycleParts(billingPeriod);
+  return `${cycle.start} to ${cycle.end}`;
 }
 
 export default function TransactionsPage() {
@@ -55,7 +55,9 @@ export default function TransactionsPage() {
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [subscriberName, setSubscriberName] = useState('Subscriber');
   const [subscriberId, setSubscriberId] = useState('');
+  const [subscriberAddress, setSubscriberAddress] = useState('');
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isDownloadingOr, setIsDownloadingOr] = useState(false);
   const [historyRange, setHistoryRange] = useState('Last 3 months');
   const [isHistoryMenuOpen, setIsHistoryMenuOpen] = useState(false);
 
@@ -65,6 +67,7 @@ export default function TransactionsPage() {
       .then((result) => {
         if (result.data?.name) setSubscriberName(result.data.name);
         if (result.data?.id) setSubscriberId(result.data.id);
+        if (result.data?.address) setSubscriberAddress(result.data.address);
       })
       .catch(() => undefined);
 
@@ -80,6 +83,256 @@ export default function TransactionsPage() {
       })
       .catch(() => undefined);
   }, []);
+
+  function wrapCanvasLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        if (current) lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.length ? lines : [''];
+  }
+
+  function downloadOfficialReceipt() {
+    if (!selectedBill || isDownloadingOr) return;
+    setIsDownloadingOr(true);
+    try {
+      const width = 880;
+      const padX = 72;
+      const innerWidth = width - padX * 2;
+      const formattedAmount = selectedBill.amount.toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      const vatSales = (selectedBill.amount / 1.12).toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      const vatAmount = (selectedBill.amount - selectedBill.amount / 1.12).toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      const receiptDate = new Date(selectedBill.paymentDate || selectedBill.dueDate)
+        .toISOString()
+        .slice(0, 19)
+        .replace('T', ' ');
+      const paymentLabel =
+        selectedBill.paymentMethod === 'GCash'
+          ? 'G CASH'
+          : (selectedBill.paymentMethod || 'ONLINE PAYMENT').toUpperCase();
+      const receiptNumber = selectedBill.referenceNumber || selectedBill.id;
+
+      const measureCanvas = document.createElement('canvas');
+      const mCtx = measureCanvas.getContext('2d');
+      if (!mCtx) return;
+      mCtx.font = '22px "Courier New", Courier, monospace';
+      const addressLines = wrapCanvasLines(
+        mCtx,
+        `Address: ${(subscriberAddress || 'Sibagat, Agusan del Sur').toUpperCase()}`,
+        innerWidth,
+      );
+
+      const height = 1440 + Math.max(0, addressLines.length - 1) * 32;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // White thermal receipt paper with subtle border
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, width - 2, height - 2);
+
+      const drawText = (
+        text: string,
+        x: number,
+        y: number,
+        options?: { align?: CanvasTextAlign; font?: string; color?: string },
+      ) => {
+        ctx.font = options?.font || '22px "Courier New", Courier, monospace';
+        ctx.fillStyle = options?.color || '#0f172a';
+        ctx.textAlign = options?.align || 'left';
+        ctx.fillText(text, x, y);
+      };
+
+      const drawRule = (y: number, color = '#0f172a', lineWidth = 2) => {
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(width - padX, y);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      };
+
+      let y = 76;
+      const centerX = width / 2;
+
+      drawText('Sky-Tech Communications, Inc.', centerX, y, {
+        align: 'center',
+        font: 'bold 26px "Courier New", Courier, monospace',
+      });
+      y += 32;
+      drawText('Telecommunications', centerX, y, { align: 'center' });
+      y += 42;
+      drawText('MAIN ST., POBLACION, SIBAGAT', centerX, y, { align: 'center' });
+      y += 30;
+      drawText('AGUSAN DEL SUR 8503', centerX, y, { align: 'center' });
+      y += 38;
+      drawText('VAT REG.TIN 000-360-916-00184', centerX, y, { align: 'center' });
+      y += 52;
+      drawText('OFFICIAL RECEIPT', centerX, y, {
+        align: 'center',
+        font: 'bold 26px "Courier New", Courier, monospace',
+      });
+
+      y += 66;
+      drawText(`Customer's Name: ${subscriberName.toUpperCase()}`, padX, y);
+      y += 34;
+      for (const line of addressLines) {
+        drawText(line, padX, y);
+        y += 32;
+      }
+      y += 8;
+      drawText(`Account No. ${subscriberId || 'Not available'}`, padX, y);
+
+      y += 46;
+      drawText('Transaction', padX, y);
+      drawText('Amount', width - padX, y, { align: 'right' });
+      y += 12;
+      drawRule(y);
+
+      y += 34;
+      drawText('SKYTECH-BILLPAY-VAT', padX, y);
+      drawText(formattedAmount, width - padX, y, { align: 'right' });
+      y += 18;
+      drawRule(y);
+
+      y += 34;
+      drawText('Sub Total:', padX, y);
+      drawText(formattedAmount, width - padX, y, { align: 'right' });
+
+      y += 36;
+      drawText('Less:', padX, y);
+      y += 30;
+      drawText('Discount', padX + 28, y);
+      drawText('0.00', width - padX, y, { align: 'right' });
+      y += 30;
+      drawText('Discount (VAT)', padX + 28, y);
+      drawText('0.00', width - padX, y, { align: 'right' });
+
+      y += 22;
+      drawRule(y, '#cbd5e1', 1.5);
+      y += 34;
+      drawText('Total:', padX, y, { font: 'bold 23px "Courier New", Courier, monospace' });
+      drawText(formattedAmount, width - padX, y, {
+        align: 'right',
+        font: 'bold 23px "Courier New", Courier, monospace',
+      });
+
+      y += 38;
+      drawText('Paid by:', padX, y);
+      y += 32;
+      drawText(`${paymentLabel}     PHP`, padX, y);
+      drawText(formattedAmount, width - padX, y, { align: 'right' });
+      y += 12;
+      drawRule(y);
+
+      y += 34;
+      drawText('Paid Total:', padX, y);
+      drawText(formattedAmount, width - padX, y, { align: 'right' });
+      y += 32;
+      drawText('Change:', padX, y);
+      drawText('0.00', width - padX, y, { align: 'right' });
+
+      y += 44;
+      drawText('************************************', centerX, y, { align: 'center' });
+
+      y += 36;
+      drawText('Tax Breakdown:', padX, y);
+      drawText('Tax Amt', centerX + 20, y, { align: 'center' });
+      drawText('Total', width - padX, y, { align: 'right' });
+
+      y += 32;
+      drawText('VAT SALES', padX, y);
+      drawText('12% VAT', centerX + 20, y, { align: 'center' });
+
+      y += 32;
+      drawText(vatSales, padX + 18, y);
+      drawText(vatAmount, centerX + 20, y, { align: 'center' });
+      drawText(formattedAmount, width - padX, y, { align: 'right' });
+      y += 12;
+      drawRule(y);
+
+      y += 34;
+      drawText('Total:', padX, y);
+      drawText(formattedAmount, width - padX, y, { align: 'right' });
+
+      y += 44;
+      drawText('************************************', centerX, y, { align: 'center' });
+      y += 28;
+      drawText('************************************', centerX, y, { align: 'center' });
+
+      y += 38;
+      drawText('THIS DOCUMENT IS NOT VALID', centerX, y, { align: 'center' });
+      y += 30;
+      drawText('FOR CLAIM OF INPUT TAX.', centerX, y, { align: 'center' });
+      y += 38;
+      drawText('Thank you!', centerX, y, { align: 'center' });
+
+      y += 36;
+      drawText('************************************', centerX, y, { align: 'center' });
+
+      y += 36;
+      drawText('Cashier:  SKYTECH-SYS', padX, y);
+      y += 32;
+      drawText(`Date:     ${receiptDate}`, padX, y);
+      y += 32;
+      drawText(`Receipt #: ${receiptNumber}`, padX, y);
+
+      y += 42;
+      drawRule(y);
+      y += 36;
+      drawText('X', padX, y);
+
+      y += 28;
+      drawRule(y);
+      y += 34;
+      drawText('Sky-Tech Home Fiber', padX, y);
+      y += 30;
+      drawText('Main St., Poblacion, Sibagat, Agusan del Sur', padX, y);
+      y += 30;
+      drawText('TIN: 000-360-916-00184', padX, y);
+
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setIsDownloadingOr(false);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `SkyTech-OR-${String(receiptNumber).replace(/[^a-zA-Z0-9_-]/g, '')}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setIsDownloadingOr(false);
+      }, 'image/png');
+    } catch {
+      setIsDownloadingOr(false);
+    }
+  }
 
   const pending = bills.find((bill) => bill.status !== 'Paid');
   const allPaidHistory = bills
@@ -161,46 +414,175 @@ export default function TransactionsPage() {
                 type="button"
                 onClick={() => setIsReceiptOpen(false)}
                 aria-label="Close official receipt"
-                className="absolute right-5 top-5 z-10 text-4xl font-light leading-none text-[#244b80]"
+                className="absolute right-5 top-4 z-10 rounded-lg p-1.5 text-3xl font-light leading-none text-[#244b80] transition-colors hover:bg-slate-200/60"
               >
                 ×
               </button>
-              <div className="scrollbar-hidden flex-1 overflow-y-auto px-6 pb-32 pt-16">
-                <article className="mx-auto max-w-[580px] bg-white px-7 py-10 font-mono text-[12px] leading-6 text-slate-900 shadow-sm sm:px-12 sm:text-sm">
-                  <div className="text-center">
-                    <p>Sky-Tech Communications, Inc.</p>
-                    <p>Telecommunications</p>
-                    <p className="mt-5">Official Receipt</p>
-                  </div>
-                  <div className="mt-8 space-y-1">
-                    <p>Customer&apos;s Name: {subscriberName}</p>
-                    <p>Account No.: {subscriberId || 'Not available'}</p>
-                    <div className="mt-5 flex justify-between border-b border-slate-900 pb-1">
-                      <span>Transaction</span>
-                      <span>Amount</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Monthly internet service</span>
-                      <span>{selectedBill.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>
-                    </div>
-                    <div className="mt-4 flex justify-between border-t border-slate-900 pt-1">
-                      <span>Total:</span>
-                      <span>{selectedBill.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>
-                    </div>
-                    <p className="mt-6">Paid by: {selectedBill.paymentMethod || 'Online payment'}</p>
-                    <p>Receipt #: {selectedBill.referenceNumber || 'Not available'}</p>
-                    <p>Date: {new Date(selectedBill.dueDate).toISOString().slice(0, 10)} 12:00:00</p>
-                    <p className="mt-6 text-center">Thank you!</p>
-                  </div>
-                </article>
+              <div className="scrollbar-hidden flex-1 overflow-y-auto px-5 pb-28 pt-16">
+                {(() => {
+                  const formattedAmount = selectedBill.amount.toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  });
+                  const vatSales = (selectedBill.amount / 1.12).toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  });
+                  const vatAmount = (selectedBill.amount - selectedBill.amount / 1.12).toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  });
+                  const receiptDate = new Date(selectedBill.paymentDate || selectedBill.dueDate)
+                    .toISOString()
+                    .slice(0, 19)
+                    .replace('T', ' ');
+                  const paymentLabel =
+                    selectedBill.paymentMethod === 'GCash'
+                      ? 'G CASH'
+                      : (selectedBill.paymentMethod || 'ONLINE PAYMENT').toUpperCase();
+
+                  return (
+                    <article className="mx-auto max-w-[440px] select-none bg-white px-7 py-9 font-mono text-[12px] leading-[1.65] text-slate-900 shadow-[0_8px_30px_rgba(15,23,42,0.08)] sm:px-9">
+                      <div className="text-center">
+                        <p className="text-[13px] font-semibold">Sky-Tech Communications, Inc.</p>
+                        <p className="text-[11px]">Telecommunications</p>
+                        <p className="mt-3 text-[11px] uppercase">
+                          Main St., Poblacion, Sibagat
+                          <br />
+                          Agusan del Sur 8503
+                        </p>
+                        <p className="mt-2 text-[11px]">VAT REG.TIN 000-360-916-00184</p>
+                        <p className="mt-4 text-[13px] font-semibold tracking-widest">OFFICIAL RECEIPT</p>
+                      </div>
+
+                      <div className="mt-7 space-y-1 text-[11.5px]">
+                        <p>Customer&apos;s Name: {subscriberName.toUpperCase()}</p>
+                        <p className="leading-snug">
+                          Address: {(subscriberAddress || 'Sibagat, Agusan del Sur').toUpperCase()}
+                        </p>
+                        <p className="pt-1">Account No. {subscriberId || 'Not available'}</p>
+                      </div>
+
+                      <div className="mt-4 text-[11.5px]">
+                        <div className="flex justify-between border-b border-slate-900 pb-1">
+                          <span>Transaction</span>
+                          <span>Amount</span>
+                        </div>
+                        <div className="flex justify-between py-1.5">
+                          <span>SKYTECH-BILLPAY-VAT</span>
+                          <span>{formattedAmount}</span>
+                        </div>
+                        <div className="flex justify-between border-t border-slate-900 pt-1.5">
+                          <span>Sub Total:</span>
+                          <span>{formattedAmount}</span>
+                        </div>
+                        <div className="mt-2 space-y-0.5">
+                          <p>Less:</p>
+                          <div className="flex justify-between pl-3">
+                            <span>Discount</span>
+                            <span>0.00</span>
+                          </div>
+                          <div className="flex justify-between pl-3">
+                            <span>Discount (VAT)</span>
+                            <span>0.00</span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex justify-between border-t border-slate-200 pt-2 font-semibold">
+                          <span>Total:</span>
+                          <span>{formattedAmount}</span>
+                        </div>
+
+                        <div className="mt-2 space-y-0.5">
+                          <p>Paid by:</p>
+                          <div className="flex justify-between border-b border-slate-900 pb-1">
+                            <span>
+                              {paymentLabel} &nbsp;&nbsp; PHP
+                            </span>
+                            <span>{formattedAmount}</span>
+                          </div>
+                          <div className="flex justify-between pt-1">
+                            <span>Paid Total:</span>
+                            <span>{formattedAmount}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Change:</span>
+                            <span>0.00</span>
+                          </div>
+                        </div>
+
+                        <p className="mt-3 overflow-hidden whitespace-nowrap text-center tracking-widest">
+                          ************************************
+                        </p>
+
+                        <div className="mt-1">
+                          <div className="grid grid-cols-3 text-[11px]">
+                            <span>Tax Breakdown:</span>
+                            <span className="text-center">Tax Amt</span>
+                            <span className="text-right">Total</span>
+                          </div>
+                          <div className="mt-1 grid grid-cols-3 text-[11px]">
+                            <span>VAT SALES</span>
+                            <span className="text-center">12% VAT</span>
+                            <span />
+                          </div>
+                          <div className="grid grid-cols-3 border-b border-slate-900 pb-1 text-[11px]">
+                            <span className="pl-2">{vatSales}</span>
+                            <span className="text-center">{vatAmount}</span>
+                            <span className="text-right">{formattedAmount}</span>
+                          </div>
+                          <div className="flex justify-between pt-1">
+                            <span>Total:</span>
+                            <span>{formattedAmount}</span>
+                          </div>
+                        </div>
+
+                        <p className="mt-3 overflow-hidden whitespace-nowrap text-center tracking-widest">
+                          ************************************
+                          <br />
+                          ************************************
+                        </p>
+
+                        <div className="mt-2 text-center text-[11px]">
+                          <p>THIS DOCUMENT IS NOT VALID</p>
+                          <p>FOR CLAIM OF INPUT TAX.</p>
+                          <p className="mt-2">Thank you!</p>
+                        </div>
+
+                        <p className="mt-2 overflow-hidden whitespace-nowrap text-center tracking-widest">
+                          ************************************
+                        </p>
+
+                        <div className="mt-2 space-y-1 text-[11px]">
+                          <p>Cashier: &nbsp; SKYTECH-SYS</p>
+                          <p>Date: &nbsp;&nbsp;&nbsp;&nbsp; {receiptDate}</p>
+                          <p>Receipt #: {selectedBill.referenceNumber || selectedBill.id}</p>
+                        </div>
+
+                        <div className="mt-6 border-t border-slate-900 pt-4">
+                          <p className="text-[11px]">X</p>
+                        </div>
+
+                        <div className="mt-4 border-t border-slate-900 pt-3 text-[11px] leading-snug">
+                          <p>Sky-Tech Home Fiber</p>
+                          <p className="mt-1">Main St., Poblacion, Sibagat, Agusan del Sur</p>
+                          <p className="mt-1">TIN: 000-360-916-00184</p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })()}
               </div>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="absolute bottom-6 left-6 right-6 rounded-xl bg-[#2f78df] px-4 py-4 text-lg font-bold text-white shadow-lg"
-              >
-                Download OR
-              </button>
+              <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-[#f4f9fd] via-[#f4f9fd] to-transparent px-5 pb-5 pt-4">
+                <button
+                  type="button"
+                  disabled={isDownloadingOr}
+                  onClick={downloadOfficialReceipt}
+                  className="mx-auto block w-full max-w-[440px] rounded-xl bg-[#2166f3] px-4 py-3.5 text-base font-bold text-white shadow-lg transition hover:bg-[#1d57d6] disabled:opacity-60"
+                >
+                  {isDownloadingOr ? 'Downloading OR...' : 'Download OR'}
+                </button>
+              </div>
             </div>
           ) : null}
         </PortalShell>

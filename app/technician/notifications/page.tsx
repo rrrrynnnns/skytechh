@@ -11,7 +11,7 @@ type Filter = 'All' | 'Assignments' | 'Updates' | 'Advisories';
 const filters: Filter[] = ['All', 'Assignments', 'Updates', 'Advisories'];
 
 function notificationIcon(type: string, title: string) {
-  if (type === 'system') return <Info size={16} />;
+  if (type === 'system' || type === 'maintenance' || title.toLowerCase().includes('maintenance')) return <Info size={16} />;
   if (title === 'Schedule Updated') return <CalendarClock size={16} />;
   if (title === 'New Task Assigned') return <ClipboardList size={16} />;
   if (title === 'Task Completed') return <CircleCheckBig size={16} />;
@@ -20,14 +20,16 @@ function notificationIcon(type: string, title: string) {
 }
 
 function notificationTone(type: string, title: string) {
-  if (type === 'system') return 'bg-violet-50 text-violet-500';
+  if (type === 'system' || type === 'maintenance' || title.toLowerCase().includes('maintenance')) return 'bg-violet-50 text-violet-500';
   if (title === 'Schedule Updated') return 'bg-amber-50 text-amber-500';
   if (type === 'update' || type === 'task') return 'bg-emerald-50 text-emerald-500';
   return 'bg-blue-50 text-blue-500';
 }
 
 function notificationCategory(item: NotificationItem): Exclude<Filter, 'All'> {
-  if (item.type === 'system') return 'Advisories';
+  if (item.type === 'system' || item.type === 'maintenance' || item.title.toLowerCase().includes('maintenance')) {
+    return 'Advisories';
+  }
   if (item.title === 'Schedule Updated') return 'Assignments';
   if (['assignment', 'installation', 'booking'].includes(item.type)) return 'Assignments';
   if (item.type === 'task' && !/complete|closed|resolved/i.test(`${item.title} ${item.body}`)) return 'Assignments';
@@ -76,6 +78,7 @@ export default function TechnicianNotificationsPage() {
   const filtered = notifications.filter((item) => activeFilter === 'All' || notificationCategory(item) === activeFilter);
   const unreadCount = notifications.filter((item) => !item.read).length;
   const assignmentUnreadCount = notifications.filter((item) => !item.read && notificationCategory(item) === 'Assignments').length;
+  const advisoryUnreadCount = notifications.filter((item) => !item.read && notificationCategory(item) === 'Advisories').length;
 
   return (
     <PortalShell role="technician">
@@ -95,6 +98,7 @@ export default function TechnicianNotificationsPage() {
                 {label}
                 {label === 'All' && unreadCount > 0 && <span className="rounded-full bg-blue-100 px-2 py-1 text-xs text-[#2166f3]">{unreadCount}</span>}
                 {label === 'Assignments' && assignmentUnreadCount > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-500">{assignmentUnreadCount}</span>}
+                {label === 'Advisories' && advisoryUnreadCount > 0 && <span className="rounded-full bg-blue-100 px-2 py-1 text-xs text-[#2166f3]">{advisoryUnreadCount}</span>}
               </button>
             ))}
           </div>

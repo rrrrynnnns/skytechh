@@ -260,44 +260,95 @@ export default function SubscriberAccount() {
             </div>
             <button aria-label="Close request details" onClick={() => setSelectedRequest(null)} className="rounded-full bg-white/15 p-2"><X size={20} /></button>
           </div>
-          <div className="flex-1 px-4 py-5 sm:px-6">
-            <div className="mb-5 flex items-center justify-between gap-4 rounded-xl bg-white/70 px-4 py-3"><p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Work order number</p><p className="text-lg font-bold text-slate-900">{selectedRequest.id}</p></div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="text-2xl font-bold text-slate-800">Work order details</h3>
-              <div className="mt-5 space-y-4">
-                <div>
-                  <p className="text-sm text-slate-500">Technician visit date and time</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-800">{formatRequestVisitDateTime(selectedRequest)}</p>
+          <div className="flex-1 space-y-4 bg-[#eef4fb] p-4 pb-20 sm:p-6">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Work order number</p>
+              <span className="rounded-lg bg-blue-50 px-3 py-1 font-mono text-sm font-bold text-[#2166f3]">
+                #{selectedRequest.id}
+              </span>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-blue-50 text-[#2166f3]">
+                  <CalendarDays size={16} />
+                </span>
+                <h3 className="text-base font-bold text-slate-900">Work order details</h3>
+              </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Technician visit date &amp; time
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {formatRequestVisitDateTime(selectedRequest)}
+                  </p>
                 </div>
-                <div>
-                  <p className="text-sm text-slate-500">Technician</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-800">{selectedRequest.technicianName || 'Not assigned yet'}</p>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Technician</p>
+                  <p
+                    className={`mt-1 text-sm font-semibold ${
+                      selectedRequest.technicianName ? 'text-slate-900' : 'font-medium text-slate-400'
+                    }`}
+                  >
+                    {selectedRequest.technicianName || 'Not assigned yet'}
+                  </p>
                 </div>
               </div>
             </div>
-            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="text-2xl font-bold text-slate-800">Request details</h3>
-              <div className="mt-5 space-y-4">
-                <div>
-                  <p className="text-sm text-slate-500">Name</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-800">{selectedRequest.subscriberName || displayName}</p>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-violet-50 text-violet-600">
+                  <Wrench size={16} />
+                </span>
+                <h3 className="text-base font-bold text-slate-900">Request details</h3>
+              </div>
+              <div className="mt-4 space-y-3.5">
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Name</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {selectedRequest.subscriberName || displayName}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {selectedRequest.type === 'Installation' ? 'Service Type' : 'Concern'}
+                    </p>
+                    <span className="mt-1 inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#2166f3]">
+                      {selectedRequest.type === 'Installation' ? 'Installation' : selectedRequest.subject}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm text-slate-500">Address</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-800">{selectedRequest.subscriberAddress || 'No address provided'}</p>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Service address</p>
+                  <p className="mt-1 text-sm font-medium leading-relaxed text-slate-800">
+                    {selectedRequest.subscriberAddress || 'No address provided'}
+                  </p>
                 </div>
-                <div>
-                  <p className="text-sm text-slate-500">{selectedRequest.type === 'Installation' ? 'Service Type' : 'Concern'}</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-800">{selectedRequest.type === 'Installation' ? 'Installation' : selectedRequest.subject}</p>
-                </div>
-                {selectedRequest.type !== 'Installation' && <div>
-                  <p className="text-sm text-slate-500">Description</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-800">{selectedRequest.type.replace(/_/g, ' ')}</p>
-                </div>}
-                {selectedRequest.type !== 'Installation' && <div>
-                  <p className="text-sm text-slate-500">Details</p>
-                  <p className="mt-1 whitespace-pre-line text-base leading-7 text-slate-700">{selectedRequest.details || selectedRequest.description || 'No additional details provided.'}</p>
-                </div>}
+                {selectedRequest.type !== 'Installation' && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Description</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {selectedRequest.type.replace(/_/g, ' ')}
+                    </p>
+                  </div>
+                )}
+                {selectedRequest.type !== 'Installation' && (
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Details</p>
+                    <p
+                      className={`mt-1 whitespace-pre-line text-sm leading-relaxed ${
+                        selectedRequest.details || selectedRequest.description
+                          ? 'text-slate-700'
+                          : 'font-medium text-slate-400'
+                      }`}
+                    >
+                      {selectedRequest.details || selectedRequest.description || 'No additional details provided.'}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>

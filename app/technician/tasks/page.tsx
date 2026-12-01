@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, CircleAlert, FileText, Wrench, X } from 'lucide-react';
+import { CalendarDays, CheckCircle2, FileText, Wrench, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { formatPersonName } from '@/app/lib/name';
@@ -353,56 +353,206 @@ export default function TechnicianTaskList() {
                 </div>
                 <button aria-label="Close ticket details" onClick={() => { setSelectedTicket(null); setSelectedInstallation(null); }} className="rounded-full bg-white/15 p-2.5 transition-colors hover:bg-white/25"><X size={20} /></button>
               </header>
-              <div className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto space-y-5 p-5 sm:p-7">
-                <div className="flex items-center justify-between rounded-xl bg-white/75 px-5 py-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Work order number</span>
-                  <strong className="text-lg font-bold text-slate-900">{selectedInstallation?.id || selectedTicket?.id}</strong>
+              <div className="scrollbar-hidden min-h-0 flex-1 space-y-4 overflow-y-auto p-4 pb-24 sm:p-6">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Work Order Number</span>
+                  <span className="rounded-lg bg-blue-50 px-3 py-1 font-mono text-sm font-bold text-[#2166f3]">
+                    #{selectedInstallation?.id || selectedTicket?.id}
+                  </span>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <h3 className="text-2xl font-bold text-slate-900">Work order details</h3>
-                  <div className="mt-5 space-y-5">
-                    <div><p className="text-sm text-slate-500">Technician visit date and time</p><p className={`mt-1 text-lg font-semibold ${(selectedInstallation ? selectedInstallation.date || selectedInstallation.time : selectedTicket?.visitDate || selectedTicket?.visitTime) ? 'text-slate-800' : 'text-slate-400'}`}>{selectedInstallation ? selectedInstallation.date || selectedInstallation.time ? `${new Date(`${selectedInstallation.date?.slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}, ${selectedInstallation.time || ''}` : 'Not scheduled yet' : formatVisitDateTime(selectedTicket as Ticket)}</p></div>
-                    <div><p className="text-sm text-slate-500">Technician</p><p className="mt-1 text-lg font-semibold text-slate-800">{selectedInstallation?.technician?.name || selectedTicket?.technician?.name || 'Not assigned yet'}</p></div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                  <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-blue-50 text-[#2166f3]">
+                      <FileText size={16} />
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900">Work order details</h3>
+                  </div>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Visit date &amp; time
+                      </p>
+                      <p
+                        className={`mt-1 text-sm font-semibold ${
+                          (
+                            selectedInstallation
+                              ? selectedInstallation.date || selectedInstallation.time
+                              : selectedTicket?.visitDate || selectedTicket?.visitTime
+                          )
+                            ? 'text-slate-900'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {selectedInstallation
+                          ? selectedInstallation.date || selectedInstallation.time
+                            ? `${new Date(`${selectedInstallation.date?.slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}, ${selectedInstallation.time || ''}`
+                            : 'Not scheduled yet'
+                          : formatVisitDateTime(selectedTicket as Ticket)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Technician</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                        {selectedInstallation?.technician?.name || selectedTicket?.technician?.name || 'Not assigned yet'}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                  <h3 className="text-2xl font-bold text-slate-900">Request details</h3>
-                  <div className="mt-5 space-y-5">
-                    <div><p className="text-sm text-slate-500">Name</p><p className="mt-1 text-lg font-semibold text-slate-800">{formatPersonName(selectedInstallation?.subscriber?.name || selectedTicket?.subscriber?.name || 'Subscriber')}</p></div>
-                    <div><p className="text-sm text-slate-500">Address</p><p className="mt-1 text-lg font-semibold text-slate-800">{selectedInstallation?.address || selectedInstallation?.subscriber?.address || selectedTicket?.subscriber?.address || 'No address provided'}</p></div>
-                    <div><p className="text-sm text-slate-500">{selectedInstallation ? 'Request Type' : 'Concern'}</p><p className="mt-1 text-lg font-semibold text-slate-800">{selectedInstallation ? selectedInstallation.type.replace(/_/g, ' ') : selectedTicket?.type.replace(/_/g, ' ')}</p></div>
-                    {!selectedInstallation && selectedTicket && <>
-                      <div><p className="text-sm text-slate-500">Description</p><p className="mt-1 text-lg font-semibold text-slate-800">{selectedTicket.subject}</p></div>
-                      <div><p className="text-sm text-slate-500">Details</p><p className="mt-1 whitespace-pre-line text-base leading-7 text-slate-700">{selectedTicket.details || selectedTicket.description || 'No additional details provided.'}</p></div>
-                    </>}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                  <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
+                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-violet-50 text-violet-600">
+                      <FileText size={16} />
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900">Request details</h3>
+                  </div>
+                  <div className="mt-4 space-y-3.5">
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Subscriber</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-900">
+                          {formatPersonName(
+                            selectedInstallation?.subscriber?.name || selectedTicket?.subscriber?.name || 'Subscriber',
+                          )}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          {selectedInstallation ? 'Request Type' : 'Concern'}
+                        </p>
+                        <span className="mt-1 inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#2166f3]">
+                          {selectedInstallation
+                            ? selectedInstallation.type.replace(/_/g, ' ')
+                            : selectedTicket?.type.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Service address
+                      </p>
+                      <p className="mt-1 text-sm font-medium leading-relaxed text-slate-800">
+                        {selectedInstallation?.address ||
+                          selectedInstallation?.subscriber?.address ||
+                          selectedTicket?.subscriber?.address ||
+                          'No address provided'}
+                      </p>
+                    </div>
+
+                    {!selectedInstallation && selectedTicket && (
+                      <>
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Description</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">{selectedTicket.subject}</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Details</p>
+                          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                            {selectedTicket.details || selectedTicket.description || 'No additional details provided.'}
+                          </p>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 {selectedInstallation ? (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                    <h3 className="text-lg font-bold text-slate-900">Update Status</h3>
-                    <div className="mt-4 grid gap-2">
-                      {installationStatusOptions.map(([value, label]) => (
-                        <button type="button" key={value} disabled={value === 'Installation_Rescheduled' && isInstallationClosed(selectedInstallation.status)} onClick={() => selectStatus(value, label, setInstallationStatus)} className={`rounded-xl border px-4 py-3 text-sm font-semibold transition-colors ${installationStatus === value ? 'border-[#2447b6] bg-[#2447b6] text-white shadow-sm' : 'border-transparent bg-slate-50 text-slate-400 hover:bg-slate-100'} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-slate-50`}>
-                          {installationStatus === value && <span className="mr-2">✓</span>}{label}
-                        </button>
-                      ))}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                    <h3 className="text-base font-bold text-slate-900">Update Status</h3>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Select a new status and save to update this installation.
+                    </p>
+                    <div className="mt-4 grid gap-2.5">
+                      {installationStatusOptions.map(([value, label]) => {
+                        const active = installationStatus === value;
+                        const disabled =
+                          value === 'Installation_Rescheduled' && isInstallationClosed(selectedInstallation.status);
+                        return (
+                          <button
+                            type="button"
+                            key={value}
+                            disabled={disabled}
+                            onClick={() => selectStatus(value, label, setInstallationStatus)}
+                            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-semibold transition-all ${
+                              active
+                                ? 'border-[#2166f3] bg-blue-50/70 text-[#2166f3] ring-2 ring-blue-100'
+                                : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-slate-300 hover:bg-white'
+                            } disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-50/50`}
+                          >
+                            <span>{label}</span>
+                            <span
+                              className={`grid h-4 w-4 place-items-center rounded-full border-2 ${
+                                active
+                                  ? 'border-[#2166f3] bg-[#2166f3] ring-2 ring-inset ring-white'
+                                  : 'border-slate-300'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
                     </div>
-                    <button disabled={isSaving || !installationStatus || !hasStatusSelection || installationStatus === getInstallationStatusOptionValue(selectedInstallation?.status || '')} onClick={saveInstallationStatus} className="mt-4 w-full rounded-xl bg-[#2447b6] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#1d3ea5] disabled:cursor-not-allowed disabled:opacity-60">{isSaving ? 'Saving...' : 'Save Status'}</button>
+                    <button
+                      disabled={
+                        isSaving ||
+                        !installationStatus ||
+                        !hasStatusSelection ||
+                        installationStatus === getInstallationStatusOptionValue(selectedInstallation?.status || '')
+                      }
+                      onClick={saveInstallationStatus}
+                      className="mt-4 h-12 w-full rounded-xl bg-[#2166f3] px-4 text-sm font-bold text-white shadow-sm shadow-blue-500/25 transition-colors hover:bg-[#1d57d6] disabled:cursor-not-allowed disabled:opacity-55"
+                    >
+                      {isSaving ? 'Saving...' : 'Save Status'}
+                    </button>
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                    <h3 className="text-lg font-bold text-slate-900">Update Status</h3>
-                    <div className="mt-4 grid gap-2">
-                      {technicianTicketStatuses.map(([value, label]) => (
-                        <button type="button" key={value} disabled={value === 'Closed' && isRepairClosed(selectedTicket?.status || '')} onClick={() => selectStatus(value, label, setTicketStatus)} className={`rounded-xl border px-4 py-3 text-sm font-semibold transition-colors ${ticketStatus === value ? 'border-[#2447b6] bg-[#2447b6] text-white shadow-sm' : 'border-transparent bg-slate-50 text-slate-400 hover:bg-slate-100'} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-slate-50`}>
-                          {ticketStatus === value && <span className="mr-2">✓</span>}{label}
-                        </button>
-                      ))}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                    <h3 className="text-base font-bold text-slate-900">Update Status</h3>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Select a new status and save to update this repair ticket.
+                    </p>
+                    <div className="mt-4 grid gap-2.5">
+                      {technicianTicketStatuses.map(([value, label]) => {
+                        const active = ticketStatus === value;
+                        const disabled = value === 'Closed' && isRepairClosed(selectedTicket?.status || '');
+                        return (
+                          <button
+                            type="button"
+                            key={value}
+                            disabled={disabled}
+                            onClick={() => selectStatus(value, label, setTicketStatus)}
+                            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-semibold transition-all ${
+                              active
+                                ? 'border-[#2166f3] bg-blue-50/70 text-[#2166f3] ring-2 ring-blue-100'
+                                : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-slate-300 hover:bg-white'
+                            } disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-50/50`}
+                          >
+                            <span>{label}</span>
+                            <span
+                              className={`grid h-4 w-4 place-items-center rounded-full border-2 ${
+                                active
+                                  ? 'border-[#2166f3] bg-[#2166f3] ring-2 ring-inset ring-white'
+                                  : 'border-slate-300'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
                     </div>
-                    <button disabled={isSaving || !ticketStatus || ticketStatus === 'Open' || !hasStatusSelection || ticketStatus === getRepairStatusOptionValue(selectedTicket?.status || '')} onClick={saveTicketStatus} className="mt-4 w-full rounded-xl bg-[#2447b6] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#1d3ea5] disabled:cursor-not-allowed disabled:opacity-60">{isSaving ? 'Saving...' : 'Save Status'}</button>
+                    <button
+                      disabled={
+                        isSaving ||
+                        !ticketStatus ||
+                        ticketStatus === 'Open' ||
+                        !hasStatusSelection ||
+                        ticketStatus === getRepairStatusOptionValue(selectedTicket?.status || '')
+                      }
+                      onClick={saveTicketStatus}
+                      className="mt-4 h-12 w-full rounded-xl bg-[#2166f3] px-4 text-sm font-bold text-white shadow-sm shadow-blue-500/25 transition-colors hover:bg-[#1d57d6] disabled:cursor-not-allowed disabled:opacity-55"
+                    >
+                      {isSaving ? 'Saving...' : 'Save Status'}
+                    </button>
                   </div>
                 )}
               </div>
@@ -410,13 +560,60 @@ export default function TechnicianTaskList() {
           </div>
         )}
         {pendingStatus && (
-          <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/45 p-5" onMouseDown={() => setPendingStatus(null)}>
-            <div role="dialog" aria-modal="true" aria-labelledby="confirm-status-title" onMouseDown={(event) => event.stopPropagation()} className="w-full max-w-xs rounded-3xl bg-white p-5 text-center shadow-2xl">
-              <div className="mx-auto grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-[#2166f3]"><CircleAlert size={20} /></div>
-              <h2 id="confirm-status-title" className="mt-4 text-base font-bold text-slate-950">Confirm Status Update</h2>
-              <p className="mt-2 text-xs leading-5 text-slate-500">{pendingStatus.label.includes('Rescheduled') ? `Are you sure you want to reschedule this ${selectedInstallation ? 'installation' : 'repair'}?` : `Are you sure you want to mark this ${selectedInstallation ? 'installation' : 'repair'} as complete?`}</p>
-              <button type="button" onClick={confirmPendingStatus} className="mt-5 w-full rounded-xl bg-[#2447b6] px-4 py-3 text-xs font-bold text-white">Yes</button>
-              <button type="button" onClick={() => setPendingStatus(null)} className="mt-2 w-full rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-600">Cancel</button>
+          <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/50 p-4 backdrop-blur-[2px]" onMouseDown={() => setPendingStatus(null)}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="confirm-status-title"
+              onMouseDown={(event) => event.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]"
+            >
+              <div
+                className={`mx-auto grid h-12 w-12 place-items-center rounded-2xl ring-4 ${
+                  pendingStatus.label.includes('Rescheduled')
+                    ? 'bg-amber-50 text-amber-600 ring-amber-50/80'
+                    : 'bg-emerald-50 text-emerald-600 ring-emerald-50/80'
+                }`}
+              >
+                {pendingStatus.label.includes('Rescheduled') ? <CalendarDays size={22} /> : <CheckCircle2 size={22} />}
+              </div>
+              <h2 id="confirm-status-title" className="mt-4 text-lg font-bold tracking-tight text-slate-950">
+                Confirm Status Update
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+                {pendingStatus.label.includes('Rescheduled')
+                  ? `Are you sure you want to reschedule this ${selectedInstallation ? 'installation' : 'repair'}?`
+                  : `Are you sure you want to mark this ${selectedInstallation ? 'installation' : 'repair'} as complete?`}
+              </p>
+              <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    pendingStatus.label.includes('Rescheduled') ? 'bg-amber-500' : 'bg-emerald-500'
+                  }`}
+                />
+                <span>New status: {pendingStatus.label}</span>
+              </div>
+              <div className="mt-6 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPendingStatus(null)}
+                  className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={confirmPendingStatus}
+                  className="h-11 rounded-xl bg-[#2166f3] px-4 text-sm font-bold text-white shadow-sm shadow-blue-500/25 transition-colors hover:bg-[#1d57d6] disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {isSaving
+                    ? 'Saving...'
+                    : pendingStatus.label.includes('Rescheduled')
+                      ? 'Yes, Reschedule'
+                      : 'Yes, Complete'}
+                </button>
+              </div>
             </div>
           </div>
         )}

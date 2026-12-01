@@ -92,7 +92,11 @@ export async function POST(request: Request) {
     if (!body.title?.trim() || !body.description?.trim()) {
       return NextResponse.json({ data: null, error: 'Announcement title and description are required.' }, { status: 400 });
     }
-    const subscribers = await prisma.subscriber.findMany({ where: { archived: false }, select: { id: true, email: true } });
+    const [subscribers, technicians] = await Promise.all([
+      prisma.subscriber.findMany({ where: { archived: false }, select: { id: true, email: true } }),
+      prisma.technician.findMany({ where: { archived: false }, select: { id: true, email: true } }),
+    ]);
+    const totalRecipients = subscribers.length + technicians.length;
     const category = String(body.category || 'Scheduled Network Maintenance');
     const impact = String(body.impact || 'Slow Internet / High Latency Advisory');
     const title = String(body.title).trim();
@@ -104,7 +108,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ data: null, error: 'Maintenance email is not configured. Disable email dispatch or contact an administrator.' }, { status: 503 });
     }
     const announcement = await prisma.maintenanceAnnouncement.create({
-      data: { category, impact, title, description, startsAt, restoresAt, sentCount: subscribers.length },
+      data: { category, impact, title, description, startsAt, restoresAt, sentCount: totalRecipients },
     });
     const user = access.session?.user;
     await prisma.systemAuditLog.create({
@@ -116,29 +120,56 @@ export async function POST(request: Request) {
         action: 'Broadcast',
         resource: 'Maintenance Announcement',
         resourceId: announcement.id,
-        details: `${subscribers.length} subscriber accounts targeted.`,
+        details: `${subscribers.length} subscriber and ${technicians.length} technician accounts targeted.`,
       },
     });
+
+    const notificationBody = `${description}${restoresAt ? ` Expected restoration: ${restoresAt.toLocaleString('en-PH')}.` : ''}`;
+    const recipientEmails = Array.from(
+      new Set([
+        ...subscribers.map((subscriber) => subscriber.email).filter(Boolean),
+        ...technicians.map((technician) => technician.email).filter(Boolean),
+      ]),
+    );
 
     after(async () => {
       try {
         await Promise.all([
-          prisma.$transaction(subscribers.map((subscriber) => prisma.notification.create({
-            data: {
-              forRole: 'subscriber',
-              forUserId: subscriber.id,
-              type: 'maintenance',
-              title: `Maintenance: ${title}`,
-              body: `${description}${restoresAt ? ` Expected restoration: ${restoresAt.toLocaleString('en-PH')}.` : ''}`,
-            },
-          }))),
+          prisma.$transaction([
+            ...subscribers.map((subscriber) =>
+              prisma.notification.create({
+                data: {
+                  forRole: 'subscriber',
+                  forUserId: subscriber.id,
+                  type: 'maintenance',
+                  title: `Maintenance: ${title}`,
+                  body: notificationBody,
+                },
+              }),
+            ),
+            ...technicians.map((technician) =>
+              prisma.notification.create({
+                data: {
+                  forRole: 'technician',
+                  forUserId: technician.id,
+                  type: 'maintenance',
+                  title: `Maintenance: ${title}`,
+                  body: notificationBody,
+                },
+              }),
+            ),
+          ]),
           dispatchEmail
-            ? Promise.all(subscribers.map((subscriber) => sendMaintenanceAnnouncementEmail(subscriber.email, {
-              title,
-              description,
-              impact,
-              restoresAt,
-            })))
+            ? Promise.all(
+                recipientEmails.map((recipientEmail) =>
+                  sendMaintenanceAnnouncementEmail(recipientEmail, {
+                    title,
+                    description,
+                    impact,
+                    restoresAt,
+                  }),
+                ),
+              )
             : Promise.resolve(),
         ]);
       } catch (error) {
