@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminInstallations, useAdminTechnicians, useAdminTickets } from '@/app/admin/use-admin-data';
 import {
   Calendar,
   CalendarClock,
@@ -113,94 +115,69 @@ function getStatusLabel(status: string) {
 }
 
 export function AdminTicketsPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const ticketsQuery = useAdminTickets<TicketApiItem[]>();
+  const installationsQuery = useAdminInstallations<InstallationSchedule[]>();
+  const techniciansQuery = useAdminTechnicians<Technician[]>();
+
+  const tickets = useMemo<Ticket[]>(
+    () =>
+      (ticketsQuery.data ?? []).map((item) => [
+        item.id,
+        formatPersonName(item.subscriber?.name || ''),
+        item.type.replace(/_/g, ' '),
+        item.subject,
+        item.priority,
+        item.status.replace('_', ' '),
+        item.createdAt,
+        item.description,
+        [
+          item.subscriber?.street,
+          item.subscriber?.barangay,
+          item.subscriber?.city,
+          item.subscriber?.province,
+        ]
+          .filter(Boolean)
+          .join(', ') ||
+          item.subscriber?.address ||
+          '',
+        item.visitDate || null,
+        item.visitTime || null,
+        item.technicianId || null,
+      ]),
+    [ticketsQuery.data],
+  );
+  const installationSchedules = useMemo<InstallationSchedule[]>(
+    () =>
+      (installationsQuery.data ?? []).map((installation) => ({
+        id: installation.id,
+        technicianId: installation.technicianId,
+        date: installation.date,
+        time: installation.time,
+      })),
+    [installationsQuery.data],
+  );
+  const technicians = useMemo<Technician[]>(
+    () => (techniciansQuery.data ?? []).filter((item) => item.status === 'Active'),
+    [techniciansQuery.data],
+  );
+  const loading = ticketsQuery.isLoading && !ticketsQuery.data;
+  const refreshing = ticketsQuery.isFetching && !loading;
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [status, setStatus] = useState('Open');
   const [adminNote, setAdminNote] = useState('');
-  const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [visitDate, setVisitDate] = useState('');
   const [timeSlot, setTimeSlot] = useState('');
   const [technicianId, setTechnicianId] = useState('');
   const [scheduleChanged, setScheduleChanged] = useState(false);
-  const [installationSchedules, setInstallationSchedules] = useState<InstallationSchedule[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const loadTickets = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    try {
-      const response = await fetch('/api/tickets', { cache: 'no-store' });
-      const result = await response.json();
-      if (Array.isArray(result.data)) {
-        setTickets(
-          result.data.map((item: TicketApiItem) => [
-            item.id,
-            formatPersonName(item.subscriber?.name || ''),
-            item.type.replace(/_/g, ' '),
-            item.subject,
-            item.priority,
-            item.status.replace('_', ' '),
-            item.createdAt,
-            item.description,
-            [
-              item.subscriber?.street,
-              item.subscriber?.barangay,
-              item.subscriber?.city,
-              item.subscriber?.province,
-            ]
-              .filter(Boolean)
-              .join(', ') ||
-              item.subscriber?.address ||
-              '',
-            item.visitDate || null,
-            item.visitTime || null,
-            item.technicianId || null,
-          ]),
-        );
-      }
-    } catch {
-      // ignore error
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadTickets();
-  }, [loadTickets]);
-
-  useEffect(() => {
-    fetch('/api/installations')
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data)) {
-          setInstallationSchedules(
-            result.data.map((installation: InstallationSchedule) => ({
-              id: installation.id,
-              technicianId: installation.technicianId,
-              date: installation.date,
-              time: installation.time,
-            })),
-          );
-        }
-      })
-      .catch(() => setInstallationSchedules([]));
-  }, []);
-
-  useEffect(() => {
-    fetch('/api/technicians')
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data)) {
-          setTechnicians(result.data.filter((item: Technician) => item.status === 'Active'));
-        }
-      })
-      .catch(() => setTechnicians([]));
-  }, []);
+  const loadTickets = (isRefresh = false) => {
+    void isRefresh;
+    return ticketsQuery.refetch();
+  };
 
   function handleVisitDateChange(value: string) {
     if (value && isSunday(value)) {
@@ -332,26 +309,10 @@ export function AdminTicketsPage() {
         return;
       }
       if (nextStatus !== status) setStatus(nextStatus);
-      setTickets((current) =>
-        current.map((ticket) =>
-          ticket[0] === selectedTicket[0]
-            ? [
-                ticket[0],
-                ticket[1],
-                ticket[2],
-                ticket[3],
-                ticket[4],
-                nextStatus,
-                ticket[6],
-                ticket[7],
-                ticket[8],
-                visitDate || null,
-                timeSlot || null,
-                technicianId || null,
-              ]
-            : ticket,
-        ),
-      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-tickets'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-reports'] }),
+      ]);
       setSelectedTicket(null);
     } finally {
       setIsSaving(false);

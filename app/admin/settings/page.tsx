@@ -1,6 +1,8 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminSettings } from '@/app/admin/use-admin-data';
 import {
   AlertCircle,
   Building2,
@@ -55,44 +57,42 @@ function normalizePlans(value: unknown): Plan[] {
 }
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<Settings>(blank);
+  const queryClient = useQueryClient();
+  const settingsQuery = useAdminSettings<Partial<Settings>>();
+  const [settingsOverride, setSettingsOverride] = useState<Settings | null>(null);
+  const baseSettings = useMemo<Settings>(
+    () =>
+      settingsQuery.data
+        ? { ...blank, ...settingsQuery.data, plans: normalizePlans(settingsQuery.data.plans) }
+        : blank,
+    [settingsQuery.data],
+  );
+  const settings = settingsOverride ?? baseSettings;
+  const setSettings = (updater: Settings | ((current: Settings) => Settings)) => {
+    setSettingsOverride((current) => {
+      const base = current ?? baseSettings;
+      return typeof updater === 'function' ? updater(base) : updater;
+    });
+  };
   const [planDraft, setPlanDraft] = useState<Plan | null>(null);
   const [planIndex, setPlanIndex] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ plan: Plan; index: number } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const loading = settingsQuery.isLoading && !settingsQuery.data;
+  const refreshing = settingsQuery.isFetching && !loading;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const error = actionError || (settingsQuery.error instanceof Error ? settingsQuery.error.message : '');
 
-  const loadSettings = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError('');
-    try {
-      const response = await fetch('/api/settings');
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to load settings.');
-      if (result.data) {
-        setSettings({ ...blank, ...result.data, plans: normalizePlans(result.data.plans) });
-      }
-      setDirty(false);
-      setSaved(false);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load settings.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadSettings(false);
-  }, [loadSettings]);
+  const loadSettings = async (isRefresh = false) => {
+    void isRefresh;
+    setActionError('');
+    setSettingsOverride(null);
+    setDirty(false);
+    setSaved(false);
+    await settingsQuery.refetch();
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -155,7 +155,7 @@ export default function SettingsPage() {
     event.preventDefault();
     setSaving(true);
     setSaved(false);
-    setError('');
+    setActionError('');
     try {
       const response = await fetch('/api/settings', {
         method: 'PUT',
@@ -164,11 +164,13 @@ export default function SettingsPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to save settings.');
-      setSettings({ ...settings, ...result.data, plans: normalizePlans(result.data?.plans || settings.plans) });
+      const nextSettings = { ...settings, ...result.data, plans: normalizePlans(result.data?.plans || settings.plans) };
+      queryClient.setQueryData(['admin-settings'], nextSettings);
+      setSettingsOverride(null);
       setSaved(true);
       setDirty(false);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to save settings.');
+      setActionError(saveError instanceof Error ? saveError.message : 'Unable to save settings.');
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminNotifications } from '@/app/admin/use-admin-data';
 import {
   AlertCircle,
   Bell,
@@ -59,47 +61,35 @@ function categoryLabel(item: NotificationItem) {
 }
 
 export default function AdminNotificationsPage() {
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const notificationsQuery = useAdminNotifications<NotificationItem[]>();
+  const items = useMemo(() => notificationsQuery.data ?? [], [notificationsQuery.data]);
+  const loading = notificationsQuery.isLoading && !notificationsQuery.data;
+  const refreshing = notificationsQuery.isFetching && !loading;
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<Filter>('All');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [isMarking, setIsMarking] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [actionError, setActionError] = useState(false);
+  const hasError = actionError || Boolean(notificationsQuery.error);
 
-  const loadNotifications = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    setHasError(false);
-    try {
-      const response = await fetch('/api/notifications', { cache: 'no-store' });
-      if (!response.ok) throw new Error('Unable to load notifications.');
-      const result = await response.json();
-      if (!Array.isArray(result.data)) throw new Error('Unable to load notifications.');
-      setItems(result.data);
-    } catch {
-      setHasError(true);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadNotifications();
-  }, [loadNotifications]);
+  const loadNotifications = (isRefresh = false) => {
+    void isRefresh;
+    setActionError(false);
+    return notificationsQuery.refetch();
+  };
 
   async function markOneRead(item: NotificationItem) {
     if (item.read) return;
-    setItems((current) =>
-      current.map((entry) => (entry.id === item.id ? { ...entry, read: true } : entry)),
+    queryClient.setQueryData<NotificationItem[]>(['admin-notifications'], (current) =>
+      (current || []).map((entry) => (entry.id === item.id ? { ...entry, read: true } : entry)),
     );
     try {
       const response = await fetch(`/api/notifications/${item.id}/read`, { method: 'PUT' });
       if (!response.ok) throw new Error('Unable to mark notification as read.');
     } catch {
-      setItems((current) =>
-        current.map((entry) => (entry.id === item.id ? { ...entry, read: false } : entry)),
+      queryClient.setQueryData<NotificationItem[]>(['admin-notifications'], (current) =>
+        (current || []).map((entry) => (entry.id === item.id ? { ...entry, read: false } : entry)),
       );
     }
   }
@@ -109,7 +99,9 @@ export default function AdminNotificationsPage() {
     try {
       const response = await fetch('/api/notifications/read-all', { method: 'PUT' });
       if (!response.ok) throw new Error('Unable to mark notifications as read.');
-      setItems((current) => current.map((item) => ({ ...item, read: true })));
+      queryClient.setQueryData<NotificationItem[]>(['admin-notifications'], (current) =>
+        (current || []).map((item) => ({ ...item, read: true })),
+      );
     } finally {
       setIsMarking(false);
     }

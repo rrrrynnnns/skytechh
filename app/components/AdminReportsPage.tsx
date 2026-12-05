@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useAdminReports } from '@/app/admin/use-admin-data';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -42,28 +43,14 @@ const accents: Record<Accent, { tile: string; bar: string }> = {
 const formatCurrency = (value: number) => `₱${value.toLocaleString()}`;
 
 export function AdminReportsPage() {
-  const [report, setReport] = useState<ReportData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadReport = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    try {
-      const response = await fetch('/api/reports', { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to load reports.');
-      setReport(result);
-    } catch {
-      setReport(null);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadReport();
-  }, [loadReport]);
+  const reportsQuery = useAdminReports<ReportData>();
+  const report = reportsQuery.data ?? null;
+  const loading = reportsQuery.isLoading && !report;
+  const refreshing = reportsQuery.isFetching && !loading;
+  const loadReport = (isRefresh = false) => {
+    void isRefresh;
+    return reportsQuery.refetch();
+  };
 
   function handleExportCsv() {
     if (!report) return;

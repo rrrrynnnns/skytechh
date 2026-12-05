@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminTechnicians } from '@/app/admin/use-admin-data';
 import {
   Archive,
   ArchiveRestore,
@@ -59,9 +61,29 @@ const statusStyles: Record<string, string> = {
 };
 
 export function AdminTechniciansPage() {
-  const [technicians, setTechnicians] = useState<Technician[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const techniciansQuery = useAdminTechnicians<Array<{
+    id: string;
+    name: string;
+    email: string;
+    status: string;
+    contact?: string | null;
+    archived?: boolean;
+  }>>();
+  const technicians = useMemo<Technician[]>(
+    () =>
+      (techniciansQuery.data ?? []).map((item) => ({
+        id: item.id,
+        name: item.name,
+        email: item.email,
+        status: normalizeStatus(item.status),
+        contact: item.contact || '',
+        archived: Boolean(item.archived),
+      })),
+    [techniciansQuery.data],
+  );
+  const loading = techniciansQuery.isLoading && !techniciansQuery.data;
+  const refreshing = techniciansQuery.isFetching && !loading;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('All');
   const [showArchived, setShowArchived] = useState(false);
@@ -69,44 +91,10 @@ export function AdminTechniciansPage() {
   const [editingTechnician, setEditingTechnician] = useState<Technician | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const loadTechnicians = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    try {
-      const response = await fetch('/api/technicians', { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to load technicians.');
-      if (Array.isArray(result.data)) {
-        setTechnicians(
-          result.data.map(
-            (item: {
-              id: string;
-              name: string;
-              email: string;
-              status: string;
-              contact?: string | null;
-              archived?: boolean;
-            }) => ({
-              id: item.id,
-              name: item.name,
-              email: item.email,
-              status: normalizeStatus(item.status),
-              contact: item.contact || '',
-              archived: Boolean(item.archived),
-            }),
-          ),
-        );
-      }
-    } catch {
-      setTechnicians([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadTechnicians();
-  }, [loadTechnicians]);
+  const loadTechnicians = (isRefresh = false) => {
+    void isRefresh;
+    return techniciansQuery.refetch();
+  };
 
   function openAddModal() {
     setEditingTechnician(null);
@@ -144,20 +132,10 @@ export function AdminTechniciansPage() {
       );
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to save technician.');
-      const saved = result.data;
-      const technician: Technician = {
-        id: saved.id,
-        name: saved.name,
-        email: saved.email,
-        status: normalizeStatus(saved.status),
-        contact,
-        archived: editingTechnician?.archived ?? false,
-      };
-      setTechnicians((current) =>
-        editingTechnician
-          ? current.map((item) => (item.id === technician.id ? technician : item))
-          : [technician, ...current],
-      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-technicians'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-reports'] }),
+      ]);
       setIsModalOpen(false);
       setEditingTechnician(null);
     } catch (error) {
@@ -170,8 +148,12 @@ export function AdminTechniciansPage() {
   async function deleteTechnician(technician: Technician) {
     if (!window.confirm(`Delete ${formatPersonName(technician.name)}?`)) return;
     const response = await fetch(`/api/technicians/${technician.id}`, { method: 'DELETE' });
-    if (response.ok) setTechnicians((current) => current.filter((item) => item.id !== technician.id));
-    else window.alert('Unable to delete technician.');
+    if (response.ok) {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-technicians'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-reports'] }),
+      ]);
+    } else window.alert('Unable to delete technician.');
   }
 
   async function archiveTechnician(technician: Technician) {
@@ -180,11 +162,12 @@ export function AdminTechniciansPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ archived: true }),
     });
-    if (response.ok)
-      setTechnicians((current) =>
-        current.map((item) => (item.id === technician.id ? { ...item, archived: true } : item)),
-      );
-    else window.alert('Unable to archive technician.');
+    if (response.ok) {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-technicians'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-reports'] }),
+      ]);
+    } else window.alert('Unable to archive technician.');
   }
 
   async function unarchiveTechnician(technician: Technician) {
@@ -193,11 +176,12 @@ export function AdminTechniciansPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ archived: false }),
     });
-    if (response.ok)
-      setTechnicians((current) =>
-        current.map((item) => (item.id === technician.id ? { ...item, archived: false } : item)),
-      );
-    else window.alert('Unable to unarchive technician.');
+    if (response.ok) {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-technicians'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-reports'] }),
+      ]);
+    } else window.alert('Unable to unarchive technician.');
   }
 
   const summaryCounts = useMemo(() => {

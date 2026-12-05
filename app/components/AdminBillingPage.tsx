@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminBills } from '@/app/admin/use-admin-data';
 import {
   AlertTriangle,
   Check,
@@ -64,9 +66,40 @@ const statusStyles: Record<string, string> = {
 };
 
 export function AdminBillingPage() {
-  const [bills, setBills] = useState<Bill[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const billsQuery = useAdminBills<Array<{
+    id: string;
+    subscriberId: string;
+    subscriber?: { name: string };
+    plan: string;
+    billingPeriod: string;
+    amount: number;
+    dueDate: string;
+    status: string;
+    paymentMethod?: string | null;
+    referenceNumber?: string | null;
+    receiptImage?: string | null;
+  }>>();
+  const bills = useMemo<Bill[]>(
+    () =>
+      (billsQuery.data ?? []).map((item) => [
+        item.id,
+        item.subscriberId,
+        formatPersonName(item.subscriber?.name || ''),
+        item.plan.replace('_', ' '),
+        formatBillingPeriod(item.billingPeriod),
+        `₱${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        formatDueDate(item.dueDate),
+        item.status,
+        item.paymentMethod || '',
+        item.referenceNumber || '',
+        item.receiptImage || '',
+        Number(item.amount) || 0,
+      ]),
+    [billsQuery.data],
+  );
+  const loading = billsQuery.isLoading && !billsQuery.data;
+  const refreshing = billsQuery.isFetching && !loading;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
@@ -74,54 +107,10 @@ export function AdminBillingPage() {
   const [isPaying, setIsPaying] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
 
-  const loadBills = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    try {
-      const response = await fetch('/api/bills', { cache: 'no-store' });
-      const result = await response.json();
-      if (Array.isArray(result.data)) {
-        setBills(
-          result.data.map(
-            (item: {
-              id: string;
-              subscriberId: string;
-              subscriber?: { name: string };
-              plan: string;
-              billingPeriod: string;
-              amount: number;
-              dueDate: string;
-              status: string;
-              paymentMethod?: string | null;
-              referenceNumber?: string | null;
-              receiptImage?: string | null;
-            }) => [
-              item.id,
-              item.subscriberId,
-              formatPersonName(item.subscriber?.name || ''),
-              item.plan.replace('_', ' '),
-              formatBillingPeriod(item.billingPeriod),
-              `₱${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              formatDueDate(item.dueDate),
-              item.status,
-              item.paymentMethod || '',
-              item.referenceNumber || '',
-              item.receiptImage || '',
-              Number(item.amount) || 0,
-            ],
-          ),
-        );
-      }
-    } catch {
-      // ignore fetch error
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadBills();
-  }, [loadBills]);
+  const loadBills = (isRefresh = false) => {
+    void isRefresh;
+    return billsQuery.refetch();
+  };
 
   const stats = useMemo(() => {
     let paidCount = 0;
@@ -195,13 +184,10 @@ export function AdminBillingPage() {
         body: JSON.stringify({ paymentMethod, referenceNumber: selectedBill[9] || undefined }),
       });
       if (response.ok) {
-        setBills((current) =>
-          current.map((bill) =>
-            bill[0] === selectedBill[0]
-              ? [bill[0], bill[1], bill[2], bill[3], bill[4], bill[5], bill[6], 'Paid', paymentMethod, bill[9], bill[10], bill[11]]
-              : bill,
-          ),
-        );
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['admin-bills'] }),
+          queryClient.invalidateQueries({ queryKey: ['admin-reports'] }),
+        ]);
       }
     } finally {
       setIsPaying(false);

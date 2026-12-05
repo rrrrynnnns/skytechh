@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAdminSettings, useAdminSubscribers } from "@/app/admin/use-admin-data";
 import {
   Archive,
   ArchiveRestore,
@@ -8,6 +10,7 @@ import {
   Download,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   UserCheck,
@@ -83,8 +86,55 @@ function getInitials(name: string) {
 }
 
 export function AdminSubscribersPage() {
-  const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const subscribersQuery = useAdminSubscribers<Array<{
+    id: string;
+    name: string;
+    email: string;
+    plan: string;
+    status: string;
+    connectionDate: string;
+    contact?: string;
+    address?: string;
+    province?: string;
+    city?: string;
+    barangay?: string;
+    street?: string;
+    zipCode?: string;
+    archived?: boolean;
+  }>>();
+  const settingsQuery = useAdminSettings<{ plans?: Array<{ name?: string } | string> }>();
+  const subscribers = useMemo<Subscriber[]>(
+    () =>
+      (subscribersQuery.data ?? []).map((item) => [
+        item.id,
+        item.name,
+        item.email,
+        formatPlanName(item.plan),
+        item.status.replace("_", " "),
+        item.connectionDate.slice(0, 10),
+        "",
+        item.contact || "",
+        item.province || "",
+        item.city || "",
+        item.barangay || "",
+        item.street || item.address || "",
+        item.zipCode || "",
+        Boolean(item.archived),
+      ]),
+    [subscribersQuery.data],
+  );
+  const plans = useMemo<string[]>(
+    () =>
+      Array.isArray(settingsQuery.data?.plans)
+        ? settingsQuery.data.plans
+            .map((plan) => formatPlanName(typeof plan === "string" ? plan : plan.name || ""))
+            .filter(Boolean)
+        : [],
+    [settingsQuery.data],
+  );
+  const loading = subscribersQuery.isLoading && !subscribersQuery.data;
+  const refreshing = subscribersQuery.isFetching && !loading;
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [isAdding, setIsAdding] = useState(false);
@@ -99,68 +149,6 @@ export function AdminSubscribersPage() {
   const [cities, setCities] = useState<string[]>([]);
   const [cityOptions, setCityOptions] = useState<LocationOption[]>([]);
   const [barangays, setBarangays] = useState<string[]>([]);
-  const [plans, setPlans] = useState<string[]>([]);
-
-  useEffect(() => {
-    fetch("/api/subscribers", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data))
-          setSubscribers(
-            result.data.map(
-              (item: {
-                id: string;
-                name: string;
-                email: string;
-                plan: string;
-                status: string;
-                connectionDate: string;
-                contact?: string;
-                address?: string;
-                province?: string;
-                city?: string;
-                barangay?: string;
-                street?: string;
-                zipCode?: string;
-                archived?: boolean;
-              }) => [
-                item.id,
-                item.name,
-                item.email,
-                formatPlanName(item.plan),
-                item.status.replace("_", " "),
-                item.connectionDate.slice(0, 10),
-                "",
-                item.contact || "",
-                item.province || "",
-                item.city || "",
-                item.barangay || "",
-                item.street || item.address || "",
-                item.zipCode || "",
-                Boolean(item.archived),
-              ],
-            ),
-          );
-      })
-      .catch(() => undefined)
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/settings")
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data?.plans))
-          setPlans(
-            result.data.plans
-              .map((plan: { name?: string } | string) =>
-                formatPlanName(typeof plan === "string" ? plan : plan.name || ""),
-              )
-              .filter(Boolean),
-          );
-      })
-      .catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     if (!isAdding || !plans.length) return;
@@ -219,28 +207,11 @@ export function AdminSubscribersPage() {
         body: JSON.stringify({ archived }),
       });
       if (response.ok) {
-        setSubscribers((current) =>
-          current.map((item) =>
-            item[0] === id
-              ? [
-                  item[0],
-                  item[1],
-                  item[2],
-                  item[3],
-                  item[4],
-                  item[5],
-                  item[6],
-                  item[7],
-                  item[8],
-                  item[9],
-                  item[10],
-                  item[11],
-                  item[12],
-                  archived,
-                ]
-              : item,
-          ),
-        );
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["admin-subscribers"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-bills"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
+        ]);
       }
     } catch {
       // ignore network error
@@ -252,7 +223,11 @@ export function AdminSubscribersPage() {
     try {
       const response = await fetch(`/api/subscribers/${id}`, { method: "DELETE" });
       if (response.ok) {
-        setSubscribers((current) => current.filter((item) => item[0] !== id));
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["admin-subscribers"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-bills"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
+        ]);
       }
     } catch {
       // ignore network error
@@ -325,28 +300,11 @@ export function AdminSubscribersPage() {
           window.alert(result?.error || "Unable to save subscriber changes.");
           return;
         }
-        setSubscribers((current) =>
-          current.map((item) =>
-            item[0] === editingSubscriber[0]
-              ? [
-                  item[0],
-                  fullName,
-                  email,
-                  plan,
-                  status,
-                  connectionDate,
-                  "",
-                  contact,
-                  formProvince,
-                  formCity,
-                  formBarangay,
-                  street,
-                  zipCode,
-                  item[13],
-                ]
-              : item,
-          ),
-        );
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["admin-subscribers"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-bills"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
+        ]);
         setEditingSubscriber(null);
         setIsAdding(false);
         return;
@@ -378,26 +336,10 @@ export function AdminSubscribersPage() {
         window.alert(result?.error || "Unable to add subscriber.");
         return;
       }
-      const result = await response.json();
-      const created = result.data;
-      setSubscribers((current) => [
-        [
-          created.id,
-          created.name,
-          created.email,
-          created.plan.replace("_", " "),
-          created.status.replace("_", " "),
-          created.connectionDate.slice(0, 10),
-          "",
-          created.contact,
-          created.province || "",
-          created.city || "",
-          created.barangay || "",
-          created.street || "",
-          created.zipCode || "",
-          false,
-        ],
-        ...current,
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-subscribers"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-bills"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
       ]);
       setIsAdding(false);
     } finally {
@@ -596,6 +538,15 @@ export function AdminSubscribersPage() {
             </p>
           </div>
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void subscribersQuery.refetch()}
+              disabled={refreshing || loading}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+              Refresh
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}

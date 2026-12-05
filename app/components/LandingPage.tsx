@@ -24,7 +24,7 @@ const benefits = [
   ['shield', 'Transparent Pricing', 'What you see is what you pay. No unexpected bill increases, hidden surcharges, or setup fee surprises.'],
   ['shield', 'No Lock-In Flexibility', 'We believe in earning your trust every month. Choose a month-to-month plan or save more with annual commitments.'],
   ['portal', 'Easy Account App', 'Pay bills in one tap, test your live home speeds, request support, or manage Wi-Fi settings from your subscriber portal.'],
-  ['wifi', 'Wi-Fi 6 Router Included', 'Get latest-generation dual-band Wi-Fi 6 hardware installed free of charge to eliminate dead spots in every room.'],
+  ['wifi', 'Wi-Fi 6 Router Ready', 'Get latest-generation dual-band Wi-Fi 6 hardware for a one-time ₱500 router & installation fee to eliminate dead spots in every room.'],
 ] as const;
 
 type Plan = { name: string; speedMbps: number; price: number };
@@ -41,7 +41,7 @@ function getPlanDetails(speedMbps: number) {
       label: 'FIBER STARTER',
       description: 'Ideal for small apartments & basic browsing',
       billing: 'Billed monthly • No contract',
-      features: ['Equal Upload & Download', 'Unlimited High-Speed Data', 'Free Installation & Standard Router', '24/7 Local Customer Support'],
+      features: ['Equal Upload & Download', 'Unlimited High-Speed Data', '₱500 One-Time Router & Installation', '24/7 Local Customer Support'],
     };
   }
   if (speedMbps <= 200) {
@@ -49,14 +49,14 @@ function getPlanDetails(speedMbps: number) {
       label: 'HOME PLUS',
       description: 'Perfect for 4K streaming & multiple devices',
       billing: 'Billed monthly • No lock-in',
-      features: ['Equal Upload & Download', 'Unlimited High-Speed Data', 'Free Wi-Fi 6 Router Upgrade', 'Priority Same-Day Tech Dispatch'],
+      features: ['Equal Upload & Download', 'Unlimited High-Speed Data', '₱500 One-Time Wi-Fi 6 Router & Installation', 'Priority Same-Day Tech Dispatch'],
     };
   }
   return {
     label: 'MAX ULTRA',
     description: 'Heavy gaming, remote work & smart homes',
     billing: 'Billed monthly • No contract',
-    features: ['Ultra-Low Latency', 'Unlimited High-Speed Data', 'Wi-Fi 6 Mesh Ready Hardware', 'Dedicated Account Specialist'],
+    features: ['Ultra-Low Latency', 'Unlimited High-Speed Data', '₱500 One-Time Wi-Fi 6 Router & Installation', 'Dedicated Account Specialist'],
   };
 }
 
@@ -236,7 +236,7 @@ export function LandingPage({ onLogin, onBook }: Props) {
               </a>
             </div>
             <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold text-blue-100/90">
-              {['Plans starting at ₱999/mo', 'No lock-in contract options', 'Free Wi-Fi 6 Router Installation'].map(
+              {['Plans starting at ₱999/mo', 'No lock-in contract options', '₱500 One-Time Router & Installation'].map(
                 (item) => (
                   <span key={item} className="flex items-center gap-2">
                     <span className="grid h-5 w-5 place-items-center rounded-full bg-sky-500/20 text-sky-400">
@@ -372,7 +372,7 @@ export function LandingPage({ onLogin, onBook }: Props) {
               A fiber plan for every household size.
             </h2>
             <p className="mt-4 text-base leading-7 text-slate-500">
-              All plans include unlimited data, free installation, and a high-speed Wi-Fi 6 router.
+              All plans include unlimited data with a transparent one-time &#8369;500 router &amp; installation fee.
             </p>
           </div>
 
@@ -411,12 +411,24 @@ export function LandingPage({ onLogin, onBook }: Props) {
                     <p className="mt-2 min-h-11 text-sm leading-6 text-slate-500">{details.description}</p>
                   </div>
 
-                  <div className="mt-6 rounded-2xl bg-slate-50/80 px-4 py-4">
+                  <div className="mt-6 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-4">
                     <p className={`text-3xl font-black tracking-tight tabular-nums ${isPopular ? 'text-[#2166f3]' : 'text-[#071329]'}`}>
                       &#8369;{plan.price.toLocaleString()}
                       <span className="text-sm font-semibold text-slate-500"> / month</span>
                     </p>
                     <p className="mt-1 text-xs font-medium text-slate-400">{details.billing}</p>
+                    <div className="mt-3 space-y-1.5 border-t border-slate-200/80 pt-3 text-xs">
+                      <div className="flex items-center justify-between gap-2 text-slate-600">
+                        <span>Router &amp; Installation (one-time)</span>
+                        <span className="font-bold tabular-nums text-slate-900">+ &#8369;500</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-600">
+                        <span>First month with installation</span>
+                        <span className={`font-bold tabular-nums ${isPopular ? 'text-[#2166f3]' : 'text-[#071329]'}`}>
+                          &#8369;{(plan.price + 500).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="mt-6 space-y-3">

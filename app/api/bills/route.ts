@@ -22,6 +22,7 @@ function getDueDateForBillingPeriod(billingPeriod: string | null | undefined) {
 }
 
 const cutoffDay = 9;
+const ROUTER_INSTALLATION_FEE = 500;
 
 function getBillNotificationText(billingPeriod: string, amount: number, dueDate: Date) {
 	const [year, month] = billingPeriod.split('-').map(Number);
@@ -47,48 +48,54 @@ export async function GET(request: Request) {
 	const billingDay = Number(systemSettings?.billingDay ?? 30);
 	const plans = Array.isArray(systemSettings?.plans) ? systemSettings.plans as Array<{ name?: string; price?: number }> : [];
 	const currentDate = new Date();
-	const currentBillingPeriod = currentDate.getDate() >= cutoffDay
-		? `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`
-		: null;
+	const fallbackBillingPeriod = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
+	const currentBillingPeriod = currentDate.getDate() >= cutoffDay ? fallbackBillingPeriod : null;
 
-	if (!isSubscriber && currentBillingPeriod) {
+	if (!isSubscriber) {
 		const activeSubscribers = await prisma.subscriber.findMany({ where: { status: 'Active', archived: false }, select: { id: true, plan: true } });
 		await prisma.$transaction(async (transaction) => {
 			for (const subscriber of activeSubscribers) {
+				const existingBillCount = await transaction.bill.count({
+					where: { subscriberId: subscriber.id },
+				});
+				const targetPeriod = existingBillCount === 0 ? (currentBillingPeriod || fallbackBillingPeriod) : currentBillingPeriod;
+				if (!targetPeriod) continue;
 				const existingBill = await transaction.bill.findFirst({
-					where: { subscriberId: subscriber.id, billingPeriod: currentBillingPeriod },
+					where: { subscriberId: subscriber.id, billingPeriod: targetPeriod },
 					select: { id: true },
 				});
 				if (existingBill) continue;
 				const planName = subscriber.plan.replace(/_/g, ' ');
 				const plan = plans.find((item) => item.name?.replace(/\s+/g, '').toLowerCase() === planName.replace(/\s+/g, '').toLowerCase());
 				if (plan?.price === undefined) continue;
+				const billAmount = Number(plan.price) + (existingBillCount === 0 ? ROUTER_INSTALLATION_FEE : 0);
+				const billId = `BILL-${subscriber.id}-${targetPeriod}`;
 				await transaction.bill.create({
 					data: {
-						id: `BILL-${subscriber.id}-${currentBillingPeriod}`,
+						id: billId,
 						subscriberId: subscriber.id,
 						plan: subscriber.plan,
-						billingPeriod: currentBillingPeriod,
-						amount: Number(plan.price),
+						billingPeriod: targetPeriod,
+						amount: billAmount,
 						dueDate: getMonthlyDueDate(currentDate.getFullYear(), currentDate.getMonth()),
 						status: 'Unpaid',
 					},
 				});
 				await transaction.notification.upsert({
-					where: { id: `bill-generated-${`BILL-${subscriber.id}-${currentBillingPeriod}`}` },
+					where: { id: `bill-generated-${billId}` },
 					create: {
-						id: `bill-generated-BILL-${subscriber.id}-${currentBillingPeriod}`,
+						id: `bill-generated-${billId}`,
 						forRole: 'subscriber',
 						forUserId: subscriber.id,
 						type: 'billing',
 						title: 'Bill Generated',
-						body: getBillNotificationText(currentBillingPeriod, Number(plan.price), getMonthlyDueDate(currentDate.getFullYear(), currentDate.getMonth())),
-						timestamp: getBillGeneratedAt(currentBillingPeriod),
+						body: getBillNotificationText(targetPeriod, billAmount, getMonthlyDueDate(currentDate.getFullYear(), currentDate.getMonth())),
+						timestamp: getBillGeneratedAt(targetPeriod),
 					},
 					update: {
 						title: 'Bill Generated',
-						body: getBillNotificationText(currentBillingPeriod, Number(plan.price), getMonthlyDueDate(currentDate.getFullYear(), currentDate.getMonth())),
-						timestamp: getBillGeneratedAt(currentBillingPeriod),
+						body: getBillNotificationText(targetPeriod, billAmount, getMonthlyDueDate(currentDate.getFullYear(), currentDate.getMonth())),
+						timestamp: getBillGeneratedAt(targetPeriod),
 					},
 				});
 			}
@@ -124,17 +131,20 @@ export async function GET(request: Request) {
 	const currentPlan = plans.find((plan) => plan.name?.replace(/\s+/g, '').toLowerCase() === planName.replace(/\s+/g, '').toLowerCase());
 	const currentPrice = currentPlan?.price;
 	let currentBills = normalizedBills;
-	const hasCurrentBill = currentBillingPeriod
-		? currentBills.some((bill) => bill.billingPeriod === currentBillingPeriod)
+	const targetSubscriberPeriod = currentBills.length === 0 ? (currentBillingPeriod || fallbackBillingPeriod) : currentBillingPeriod;
+	const hasCurrentBill = targetSubscriberPeriod
+		? currentBills.some((bill) => bill.billingPeriod === targetSubscriberPeriod)
 		: true;
-	if (!hasCurrentBill && subscriber && currentPrice !== undefined && currentBillingPeriod) {
+	if (!hasCurrentBill && subscriber && currentPrice !== undefined && targetSubscriberPeriod) {
+		const isFirstBill = currentBills.length === 0;
+		const billAmount = Number(currentPrice) + (isFirstBill ? ROUTER_INSTALLATION_FEE : 0);
 		const createdBill = await prisma.bill.create({
 			data: {
-				id: `BILL-${subscriber.id}-${Date.now()}`,
+				id: `BILL-${subscriber.id}-${targetSubscriberPeriod}`,
 				subscriberId: subscriber.id,
 				plan: subscriber.plan,
-				billingPeriod: currentBillingPeriod,
-				amount: Number(currentPrice),
+				billingPeriod: targetSubscriberPeriod,
+				amount: billAmount,
 				dueDate: getMonthlyDueDate(currentDate.getFullYear(), currentDate.getMonth()),
 				status: 'Unpaid',
 			},
@@ -157,8 +167,6 @@ export async function GET(request: Request) {
 			},
 		});
 		currentBills = [{ ...createdBill, receiptImage: null, subscriber: { name: subscriber.name } }];
-	} else if (currentPrice !== undefined) {
-		currentBills = currentBills.map((bill) => ({ ...bill, amount: Number(currentPrice) }));
 	}
 	return NextResponse.json({ data: currentBills, billingDay, cutoffDay, error: null });
 }

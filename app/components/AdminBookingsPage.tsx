@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAdminBookings } from "@/app/admin/use-admin-data";
 import {
   Calendar,
   CheckCircle2,
@@ -86,35 +88,24 @@ function getBookingDisplayId(booking: Booking, index: number) {
 }
 
 export function AdminBookingsPage() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const bookingsQuery = useAdminBookings<Booking[]>();
+  const bookings = useMemo(() => bookingsQuery.data ?? [], [bookingsQuery.data]);
+  const loading = bookingsQuery.isLoading && !bookingsQuery.data;
+  const refreshing = bookingsQuery.isFetching && !loading;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | BookingStatus>("All");
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [bookingStatus, setBookingStatus] = useState<BookingStatus>("Pending");
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const error = actionError || (bookingsQuery.error instanceof Error ? bookingsQuery.error.message : "");
 
-  const loadBookings = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    setError("");
-    try {
-      const response = await fetch("/api/bookings", { cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok || !Array.isArray(result.data)) throw new Error(result.error || "Unable to load bookings.");
-      setBookings(result.data);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Unable to load bookings.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadBookings();
-  }, [loadBookings]);
+  const loadBookings = (isRefresh = false) => {
+    void isRefresh;
+    setActionError("");
+    return bookingsQuery.refetch();
+  };
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -146,7 +137,7 @@ export function AdminBookingsPage() {
   async function updateStatus(status: BookingStatus) {
     if (!selectedBooking || isSaving) return;
     setIsSaving(true);
-    setError("");
+    setActionError("");
     try {
       const response = await fetch(`/api/bookings/${selectedBooking.id}/status`, {
         method: "PUT",
@@ -155,14 +146,21 @@ export function AdminBookingsPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to update booking status.");
-      setBookings((current) =>
-        current.map((booking) =>
+      queryClient.setQueryData<Booking[]>(["admin-bookings"], (current) =>
+        (current || []).map((booking) =>
           booking.id === selectedBooking.id ? { ...booking, status } : booking,
         ),
       );
+      if (status === "Approved") {
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["admin-subscribers"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-bills"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
+        ]);
+      }
       setSelectedBooking(null);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Unable to update booking status.");
+      setActionError(saveError instanceof Error ? saveError.message : "Unable to update booking status.");
     } finally {
       setIsSaving(false);
     }
@@ -607,33 +605,50 @@ export function AdminBookingsPage() {
               </div>
 
               {/* Decision */}
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Application Status</p>
-                <div className="mt-2.5 grid grid-cols-3 gap-2.5">
-                  {(["Pending", "Approved", "Rejected"] as const).map((option) => {
-                    const active = bookingStatus === option;
-                    const activeStyle =
-                      option === "Approved"
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                        : option === "Rejected"
-                          ? "border-red-400 bg-red-50 text-red-600"
-                          : "border-amber-400 bg-amber-50 text-amber-700";
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        disabled={isSaving}
-                        onClick={() => setBookingStatus(option)}
-                        className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all ${
-                          active ? activeStyle : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        {option}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {(() => {
+                const isStatusLocked = selectedBooking.status !== "Pending";
+                return (
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Application Status</p>
+                      {isStatusLocked && (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
+                          View only
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+                      {(["Pending", "Approved", "Rejected"] as const).map((option) => {
+                        const active = bookingStatus === option;
+                        const activeStyle =
+                          option === "Approved"
+                            ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                            : option === "Rejected"
+                              ? "border-red-400 bg-red-50 text-red-600"
+                              : "border-amber-400 bg-amber-50 text-amber-700";
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            disabled={isSaving || isStatusLocked}
+                            onClick={() => setBookingStatus(option)}
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all ${
+                              active ? activeStyle : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            } disabled:cursor-not-allowed ${!active && isStatusLocked ? "opacity-45" : ""}`}
+                          >
+                            {option}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {isStatusLocked && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        This application is already {selectedBooking.status.toLowerCase()} and can only be viewed.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex shrink-0 justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4">
@@ -642,16 +657,18 @@ export function AdminBookingsPage() {
                 onClick={() => setSelectedBooking(null)}
                 className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
               >
-                Cancel
+                {selectedBooking.status !== "Pending" ? "Close" : "Cancel"}
               </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => void updateStatus(bookingStatus)}
-                className="rounded-xl bg-[#2166f3] px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/30 hover:bg-[#1d57d6] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSaving ? "Saving..." : "Save Changes"}
-              </button>
+              {selectedBooking.status === "Pending" && (
+                <button
+                  type="button"
+                  disabled={isSaving || bookingStatus === selectedBooking.status}
+                  onClick={() => void updateStatus(bookingStatus)}
+                  className="rounded-xl bg-[#2166f3] px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/30 hover:bg-[#1d57d6] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSaving ? "Saving..." : "Save Changes"}
+                </button>
+              )}
             </div>
           </div>
         </div>

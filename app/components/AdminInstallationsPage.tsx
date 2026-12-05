@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useAdminInstallations,
+  useAdminSubscribers,
+  useAdminTechnicians,
+  useAdminTickets,
+} from "@/app/admin/use-admin-data";
 import {
   Calendar,
   CalendarClock,
@@ -101,122 +108,87 @@ function getInitials(name: string) {
 }
 
 export function AdminInstallationsPage() {
-  const [installations, setInstallations] = useState<Installation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const installationsQuery = useAdminInstallations<Array<{
+    id: string;
+    subscriber?: {
+      name: string;
+      address: string;
+      province?: string | null;
+      city?: string | null;
+      barangay?: string | null;
+      street?: string | null;
+      zipCode?: string | null;
+    };
+    technician?: { name: string };
+    address: string;
+    date: string;
+    time: string;
+    type: string;
+    status: string;
+  }>>();
+  const ticketsQuery = useAdminTickets<Array<{ technicianId?: string | null; visitDate?: string | null; visitTime?: string | null }>>();
+  const subscribersQuery = useAdminSubscribers<Array<{ name: string }>>();
+  const techniciansQuery = useAdminTechnicians<Technician[]>();
+
+  const installations = useMemo<Installation[]>(
+    () =>
+      (installationsQuery.data ?? []).map((item) => [
+        item.id,
+        formatPersonName(item.subscriber?.name || ""),
+        formatPersonName(item.technician?.name || ""),
+        [
+          item.subscriber?.street,
+          item.subscriber?.barangay,
+          item.subscriber?.city,
+          item.subscriber?.province,
+          item.subscriber?.zipCode,
+        ]
+          .filter(Boolean)
+          .join(", ") ||
+          item.subscriber?.address ||
+          item.address,
+        item.date.slice(0, 10),
+        item.time,
+        item.type,
+        item.status.replace("_", " "),
+      ]),
+    [installationsQuery.data],
+  );
+  const ticketSchedules = useMemo<TicketSchedule[]>(
+    () =>
+      (ticketsQuery.data ?? []).map((ticket) => ({
+        technicianId: ticket.technicianId || null,
+        date: ticket.visitDate || null,
+        time: ticket.visitTime || null,
+      })),
+    [ticketsQuery.data],
+  );
+  const subscribers = useMemo<string[]>(
+    () => (subscribersQuery.data ?? []).map((item) => formatPersonName(item.name)),
+    [subscribersQuery.data],
+  );
+  const technicians = useMemo<Technician[]>(() => techniciansQuery.data ?? [], [techniciansQuery.data]);
+  const loading = installationsQuery.isLoading && !installationsQuery.data;
+  const refreshing = installationsQuery.isFetching && !loading;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
   const [isAdding, setIsAdding] = useState(false);
   const [subscriberQuery, setSubscriberQuery] = useState("");
   const [isSubscriberDropdownOpen, setIsSubscriberDropdownOpen] = useState(false);
   const subscriberPickerRef = useRef<HTMLDivElement>(null);
-  const [subscribers, setSubscribers] = useState<string[]>([]);
-  const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [installationStatus, setInstallationStatus] = useState("Scheduled");
   const [editingInstallation, setEditingInstallation] = useState<Installation | null>(null);
   const [installationDate, setInstallationDate] = useState("");
   const [installationTime, setInstallationTime] = useState("");
   const [installationTechnician, setInstallationTechnician] = useState("");
   const [scheduleChanged, setScheduleChanged] = useState(false);
-  const [ticketSchedules, setTicketSchedules] = useState<TicketSchedule[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const loadInstallations = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    try {
-      const response = await fetch("/api/installations", { cache: "no-store" });
-      const result = await response.json();
-      if (Array.isArray(result.data)) {
-        setInstallations(
-          result.data.map(
-            (item: {
-              id: string;
-              subscriber?: {
-                name: string;
-                address: string;
-                province?: string | null;
-                city?: string | null;
-                barangay?: string | null;
-                street?: string | null;
-                zipCode?: string | null;
-              };
-              technician?: { name: string };
-              address: string;
-              date: string;
-              time: string;
-              type: string;
-              status: string;
-            }) => [
-              item.id,
-              formatPersonName(item.subscriber?.name || ""),
-              formatPersonName(item.technician?.name || ""),
-              [
-                item.subscriber?.street,
-                item.subscriber?.barangay,
-                item.subscriber?.city,
-                item.subscriber?.province,
-                item.subscriber?.zipCode,
-              ]
-                .filter(Boolean)
-                .join(", ") ||
-                item.subscriber?.address ||
-                item.address,
-              item.date.slice(0, 10),
-              item.time,
-              item.type,
-              item.status.replace("_", " "),
-            ],
-          ),
-        );
-      }
-    } catch {
-      // ignore error
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadInstallations();
-  }, [loadInstallations]);
-
-  useEffect(() => {
-    fetch("/api/tickets")
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data)) {
-          setTicketSchedules(
-            result.data.map((ticket: { technicianId?: string | null; visitDate?: string | null; visitTime?: string | null }) => ({
-              technicianId: ticket.technicianId || null,
-              date: ticket.visitDate || null,
-              time: ticket.visitTime || null,
-            })),
-          );
-        }
-      })
-      .catch(() => setTicketSchedules([]));
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/subscribers")
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data)) {
-          setSubscribers(result.data.map((item: { name: string }) => formatPersonName(item.name)));
-        }
-      })
-      .catch(() => setSubscribers([]));
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/technicians")
-      .then((response) => response.json())
-      .then((result) => {
-        if (Array.isArray(result.data)) setTechnicians(result.data);
-      })
-      .catch(() => setTechnicians([]));
-  }, []);
+  const loadInstallations = (isRefresh = false) => {
+    void isRefresh;
+    return installationsQuery.refetch();
+  };
 
   useEffect(() => {
     if (!isSubscriberDropdownOpen) return;
@@ -447,27 +419,10 @@ export function AdminInstallationsPage() {
         setIsSaving(false);
         return;
       }
-      const result = await response.json();
-      setInstallations((current) =>
-        current.map((item) =>
-          item[0] === editingInstallation[0]
-            ? (() => {
-                const savedInstallation = result.data;
-                const savedStatus = String(savedInstallation?.status || status).replaceAll("_", " ");
-                return [
-                  item[0],
-                  item[1],
-                  technician,
-                  savedInstallation?.address || String(form.get("address") || item[3]),
-                  savedInstallation?.date?.slice(0, 10) || date,
-                  savedInstallation?.time || time,
-                  savedInstallation?.type || type,
-                  savedStatus,
-                ];
-              })()
-            : item,
-        ),
-      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-installations"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
+      ]);
       closeScheduleModal();
       setIsSaving(false);
       return;
@@ -491,20 +446,9 @@ export function AdminInstallationsPage() {
       setIsSaving(false);
       return;
     }
-    const result = await response.json();
-    const created = result.data;
-    setInstallations((current) => [
-      [
-        created.id,
-        subscriber,
-        technician,
-        created.address,
-        created.date?.slice(0, 10) || date,
-        created.time,
-        created.type,
-        created.status.replace("_", " "),
-      ],
-      ...current,
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin-installations"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin-reports"] }),
     ]);
     closeScheduleModal();
     setIsSaving(false);

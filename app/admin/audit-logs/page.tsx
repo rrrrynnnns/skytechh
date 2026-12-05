@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useAdminAuditLogs } from '@/app/admin/use-admin-data';
 import {
   Activity,
   AlertCircle,
@@ -100,46 +101,28 @@ function escapeCsvCell(value: string) {
 }
 
 export default function AuditLogsPage() {
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const logsQuery = useAdminAuditLogs<AuditLog[]>();
+  const logs = useMemo(() => logsQuery.data ?? [], [logsQuery.data]);
+  const loading = logsQuery.isLoading && !logsQuery.data;
+  const refreshing = logsQuery.isFetching && !loading;
+  const error = logsQuery.error instanceof Error ? logsQuery.error.message : '';
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
-  const loadLogs = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError('');
-    try {
-      if (!isRefresh) {
-        await fetch('/api/audit-logs', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'Viewed', resource: 'System Audit Logs' }),
-        });
-      }
-      const response = await fetch('/api/audit-logs', { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to load system audit logs.');
-      if (!Array.isArray(result.data)) throw new Error('Unable to load system audit logs.');
-      setLogs(result.data);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load system audit logs.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const loadLogs = (isRefresh = false) => {
+    void isRefresh;
+    return logsQuery.refetch();
+  };
 
   useEffect(() => {
-    void loadLogs(false);
-  }, [loadLogs]);
+    fetch('/api/audit-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'Viewed', resource: 'System Audit Logs' }),
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

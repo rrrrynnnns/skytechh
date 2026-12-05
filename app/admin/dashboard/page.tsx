@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useAdminReports } from '@/app/admin/use-admin-data';
 import {
   Activity,
   AlertCircle,
@@ -147,35 +148,15 @@ function formatInstallationTime(value: string | null | undefined) {
 }
 
 export default function AdminDashboard() {
-  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-
-  const loadDashboard = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError('');
-    try {
-      const response = await fetch('/api/reports');
-      if (!response.ok) throw new Error('Unable to load dashboard metrics.');
-      const result: DashboardResponse = await response.json();
-      setDashboard(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load dashboard metrics.');
-      if (!isRefresh) setDashboard(null);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadDashboard(false);
-  }, [loadDashboard]);
+  const reportsQuery = useAdminReports<DashboardResponse>();
+  const dashboard = reportsQuery.data ?? null;
+  const loading = reportsQuery.isLoading && !dashboard;
+  const refreshing = reportsQuery.isFetching && !loading;
+  const error = reportsQuery.error instanceof Error ? reportsQuery.error.message : '';
+  const loadDashboard = (isRefresh = false) => {
+    void isRefresh;
+    return reportsQuery.refetch();
+  };
 
   const stats = useMemo<Stat[]>(() => {
     if (!dashboard) {

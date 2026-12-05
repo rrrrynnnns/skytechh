@@ -1,6 +1,8 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAdminMaintenance } from '@/app/admin/use-admin-data';
 import {
   AlertCircle,
   BellRing,
@@ -97,55 +99,55 @@ function formatPreviewDateTime(value: string) {
 }
 
 export default function MaintenancePage() {
-  const [settings, setSettings] = useState<Settings>(initialSettings);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [activeSubscriberCount, setActiveSubscriberCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
+  const maintenanceQuery = useAdminMaintenance<{
+    settings?: Partial<Settings> & { startsAt?: string | null; restoresAt?: string | null };
+    announcements?: Announcement[];
+    activeSubscriberCount?: number;
+  }>();
+  const baseSettings = useMemo<Settings>(() => {
+    const value = maintenanceQuery.data?.settings;
+    if (!value) return initialSettings;
+    return {
+      enabled: Boolean(value.enabled),
+      category: typeof value.category === 'string' ? value.category : initialSettings.category,
+      impact: typeof value.impact === 'string' ? value.impact : initialSettings.impact,
+      title: typeof value.title === 'string' ? value.title : initialSettings.title,
+      description: typeof value.description === 'string' ? value.description : initialSettings.description,
+      startsAt: toInputDate(value.startsAt ?? null),
+      restoresAt: toInputDate(value.restoresAt ?? null),
+      dispatchEmail: true,
+    };
+  }, [maintenanceQuery.data]);
+  const [settingsOverride, setSettingsOverride] = useState<Settings | null>(null);
+  const settings = settingsOverride ?? baseSettings;
+  const setSettings = (updater: Settings | ((current: Settings) => Settings)) => {
+    setSettingsOverride((current) => {
+      const base = current ?? baseSettings;
+      return typeof updater === 'function' ? updater(base) : updater;
+    });
+  };
+  const announcements = useMemo<Announcement[]>(
+    () => (Array.isArray(maintenanceQuery.data?.announcements) ? maintenanceQuery.data.announcements : []),
+    [maintenanceQuery.data],
+  );
+  const activeSubscriberCount = Number(maintenanceQuery.data?.activeSubscriberCount || 0);
+  const loading = maintenanceQuery.isLoading && !maintenanceQuery.data;
+  const refreshing = maintenanceQuery.isFetching && !loading;
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [togglingMaintenance, setTogglingMaintenance] = useState(false);
   const [confirmMaintenance, setConfirmMaintenance] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const error = actionError || (maintenanceQuery.error instanceof Error ? maintenanceQuery.error.message : '');
 
-  const loadMaintenance = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError('');
-    try {
-      const response = await fetch('/api/maintenance', { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to load maintenance settings.');
-      const value = result.data?.settings;
-      if (value) {
-        setSettings({
-          enabled: Boolean(value.enabled),
-          category: typeof value.category === 'string' ? value.category : initialSettings.category,
-          impact: typeof value.impact === 'string' ? value.impact : initialSettings.impact,
-          title: typeof value.title === 'string' ? value.title : initialSettings.title,
-          description: typeof value.description === 'string' ? value.description : initialSettings.description,
-          startsAt: toInputDate(value.startsAt),
-          restoresAt: toInputDate(value.restoresAt),
-          dispatchEmail: true,
-        });
-      }
-      setAnnouncements(Array.isArray(result.data?.announcements) ? result.data.announcements : []);
-      setActiveSubscriberCount(Number(result.data?.activeSubscriberCount || 0));
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load maintenance settings.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadMaintenance(false);
-  }, [loadMaintenance]);
+  const loadMaintenance = async (isRefresh = false) => {
+    void isRefresh;
+    setActionError('');
+    setSettingsOverride(null);
+    await maintenanceQuery.refetch();
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -174,7 +176,7 @@ export default function MaintenancePage() {
     const nextEnabled = confirmMaintenance;
     const nextSettings = { ...settings, enabled: nextEnabled };
     setTogglingMaintenance(true);
-    setError('');
+    setActionError('');
     setMessage('');
     try {
       const response = await fetch('/api/maintenance', {
@@ -185,6 +187,7 @@ export default function MaintenancePage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to update maintenance mode.');
       setSettings(nextSettings);
+      await queryClient.invalidateQueries({ queryKey: ['admin-maintenance'] });
       setConfirmMaintenance(null);
       setMessage(
         nextEnabled
@@ -192,7 +195,7 @@ export default function MaintenancePage() {
           : 'Portal maintenance mode disabled. Normal subscriber and technician access restored.',
       );
     } catch (toggleError) {
-      setError(toggleError instanceof Error ? toggleError.message : 'Unable to update maintenance mode.');
+      setActionError(toggleError instanceof Error ? toggleError.message : 'Unable to update maintenance mode.');
       setConfirmMaintenance(null);
     } finally {
       setTogglingMaintenance(false);
@@ -202,7 +205,7 @@ export default function MaintenancePage() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
-    setError('');
+    setActionError('');
     setMessage('');
     try {
       const response = await fetch('/api/maintenance', {
@@ -212,9 +215,11 @@ export default function MaintenancePage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to save maintenance settings.');
+      await queryClient.invalidateQueries({ queryKey: ['admin-maintenance'] });
+      setSettingsOverride(null);
       setMessage('Maintenance settings saved.');
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to save maintenance settings.');
+      setActionError(saveError instanceof Error ? saveError.message : 'Unable to save maintenance settings.');
     } finally {
       setSaving(false);
     }
@@ -222,7 +227,7 @@ export default function MaintenancePage() {
 
   async function sendAnnouncement() {
     setSending(true);
-    setError('');
+    setActionError('');
     setMessage('');
     try {
       const response = await fetch('/api/maintenance', {
@@ -232,10 +237,10 @@ export default function MaintenancePage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to send announcement.');
-      setAnnouncements((current) => [result.data, ...current]);
+      await queryClient.invalidateQueries({ queryKey: ['admin-maintenance'] });
       setMessage(`Announcement sent to ${result.data.sentCount} active subscriber accounts.`);
     } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : 'Unable to send announcement.');
+      setActionError(sendError instanceof Error ? sendError.message : 'Unable to send announcement.');
     } finally {
       setSending(false);
     }
@@ -313,7 +318,7 @@ export default function MaintenancePage() {
               type="button"
               aria-label="Dismiss message"
               onClick={() => {
-                setError('');
+                setActionError('');
                 setMessage('');
               }}
               className="rounded-lg p-1 opacity-70 hover:opacity-100"

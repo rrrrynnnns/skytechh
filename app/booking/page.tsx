@@ -36,9 +36,23 @@ function LocationSelect({ name, value, options, placeholder, disabled, onChange 
   </div>;
 }
 
+const BOOKING_STORAGE_KEY = 'skytech_submitted_booking';
+
+function readStoredBooking(): SubmittedBooking | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(BOOKING_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SubmittedBooking;
+    return parsed?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function BookingPage() {
-  const [sent, setSent] = useState(false);
-  const [submittedBooking, setSubmittedBooking] = useState<SubmittedBooking | null>(null);
+  const [submittedBooking, setSubmittedBooking] = useState<SubmittedBooking | null>(() => readStoredBooking());
+  const [sent, setSent] = useState(() => Boolean(readStoredBooking()));
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [plans, setPlans] = useState<InternetPlan[]>([]);
@@ -117,13 +131,19 @@ export default function BookingPage() {
         setError(result.error || 'We could not submit your request. Please try again.');
         return;
       }
-      setSubmittedBooking({
+      const nextSubmitted: SubmittedBooking = {
         id: String(result.data.id),
         name: String(data.name),
         email: String(data.email),
         contact: String(data.contact),
         plan: String(data.plan).replace(/_/g, ' '),
-      });
+      };
+      try {
+        window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(nextSubmitted));
+      } catch {
+        // ignore storage errors
+      }
+      setSubmittedBooking(nextSubmitted);
       setSent(true);
     } catch {
       setError('We could not submit your request. Please try again.');
@@ -160,7 +180,7 @@ export default function BookingPage() {
             {sent && submittedBooking ? <div className="text-center">
               <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-500"><CheckCircle2 size={36} /></span>
               <h1 className="mt-5 text-2xl font-black tracking-tight text-[#071329]">Request Submitted</h1>
-              <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-slate-500">Our team will get back to you within 24 hours to confirm your installation schedule.</p>
+              <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-slate-500">Our team will get back to you within 24 hours to confirm your installation schedule. Only one booking request is allowed per device.</p>
               <div className="mt-7 rounded-xl border border-slate-200 bg-slate-50 px-5 py-5">
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Booking ID</p>
                 <p className="mt-2 text-2xl font-black tracking-tight text-[#071329]">{submittedBooking.id}</p>
@@ -170,6 +190,7 @@ export default function BookingPage() {
               </div>
               <Link href="/login" className="mt-8 block rounded-xl bg-[#2f68e6] px-5 py-3 text-sm font-bold text-white hover:bg-[#2458c8]">Back to Login</Link>
             </div> : <><div className="text-center"><h1 className="text-3xl font-black tracking-tight text-[#071329]">Apply for Internet Connection</h1><p className="mt-2 text-sm text-slate-500">We&apos;ll get back to you within 24 hours.</p></div><form onSubmit={submit} className="mt-8 grid gap-5">
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
               {[
                 ['firstName', 'First Name *', true], ['middleName', 'Middle Name (Optional)', false],
                 ['lastName', 'Last Name *', true], ['email', 'Email *', true], ['contact', 'Contact *', true],
