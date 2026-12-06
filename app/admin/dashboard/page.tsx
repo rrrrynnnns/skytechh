@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useAdminReports } from '@/app/admin/use-admin-data';
 import {
   Activity,
@@ -147,7 +147,20 @@ function formatInstallationTime(value: string | null | undefined) {
   return value || '—';
 }
 
+const subscribeNoop = () => () => {};
+
 export default function AdminDashboard() {
+  const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const todayLabel = isHydrated
+    ? new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : '';
+  const greeting = isHydrated ? getGreeting() : 'Welcome';
+
   const reportsQuery = useAdminReports<DashboardResponse>();
   const dashboard = reportsQuery.data ?? null;
   const loading = reportsQuery.isLoading && !dashboard;
@@ -228,16 +241,11 @@ export default function AdminDashboard() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400" suppressHydrationWarning>
-              {new Date().toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              })}
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              {todayLabel || '\u00A0'}
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950" suppressHydrationWarning>
-              {getGreeting()}, Admin
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">
+              {greeting}, Admin
             </h1>
             <p className="mt-1 text-sm text-slate-500">
               {loading

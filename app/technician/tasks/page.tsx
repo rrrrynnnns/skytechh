@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CheckCircle2, FileText, Wrench, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { formatPersonName } from '@/app/lib/name';
 import { formatTicketStatus } from '@/app/lib/ticket-status';
@@ -103,12 +103,18 @@ function isRepairClosed(status: string) {
   return getRepairStatusOptionValue(status) === 'Resolved';
 }
 
+const subscribeNoop = () => () => {};
+
 export default function TechnicianTaskList() {
   const queryClient = useQueryClient();
+  const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [filter, setFilter] = useState('All');
-  const [requestedTaskId, setRequestedTaskId] = useState<string | null>(() =>
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('taskId') : null,
-  );
+  const [requestedTaskIdOverride, setRequestedTaskId] = useState<string | null | undefined>(undefined);
+  const requestedTaskId = requestedTaskIdOverride !== undefined
+    ? requestedTaskIdOverride
+    : isHydrated
+      ? new URLSearchParams(window.location.search).get('taskId')
+      : null;
   const [selectedTicketState, setSelectedTicket] = useState<Ticket | null>(null);
   const [selectedInstallationState, setSelectedInstallation] = useState<InstallationApiItem | null>(null);
   const [ticketStatusOverride, setTicketStatus] = useState<string | null>(null);

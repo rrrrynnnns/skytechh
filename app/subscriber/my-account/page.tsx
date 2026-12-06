@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Bell, CalendarDays, ChevronRight, CircleHelp, Clock3, CreditCard, FileText, MessageSquare, Wifi, Wrench, Zap, X } from 'lucide-react';
 import { PortalShell } from '@/app/components/PortalShell';
 import { Badge } from '@/app/components/Badge';
@@ -43,11 +43,16 @@ function getRequestUpdateTime(request: RequestHistoryItem) {
   return Number.isNaN(updatedAt) ? createdAt : updatedAt;
 }
 
+const subscribeNoop = () => () => {};
+
 export default function SubscriberAccount() {
-  const [greeting] = useState(() => {
-    const hour = new Date().getHours();
-    return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  });
+  const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const greeting = isHydrated
+    ? (() => {
+        const hour = new Date().getHours();
+        return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+      })()
+    : 'Welcome';
   const [selectedRequest, setSelectedRequest] = useState<RequestHistoryItem | null>(null);
 
   const accountQuery = useSubscriberAccount();
