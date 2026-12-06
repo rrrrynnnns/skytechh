@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { signIn } from 'next-auth/react';
+import { getSession, signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { DEMO_ACCOUNTS } from '@/app/lib/demo-accounts';
 
@@ -89,8 +89,11 @@ export function Login({ onBooking }: LoginProps) {
       setIsSigningIn(false);
       return;
     }
-    const account = Object.values(DEMO_ACCOUNTS).find((item) => item.email === nextEmail);
-    const role = account?.role || (nextEmail.startsWith('admin') ? 'admin' : nextEmail.startsWith('tech') ? 'technician' : 'subscriber');
+    const session = await getSession();
+    const sessionRole = (session?.user as { role?: 'admin' | 'technician' | 'subscriber' } | undefined)?.role;
+    const normalizedEmail = nextEmail.trim().toLowerCase();
+    const account = Object.values(DEMO_ACCOUNTS).find((item) => item.email === normalizedEmail);
+    const role = sessionRole || account?.role || (normalizedEmail.startsWith('admin') ? 'admin' : normalizedEmail.startsWith('tech') ? 'technician' : 'subscriber');
     router.replace(role === 'admin' ? '/admin/dashboard' : role === 'technician' ? '/technician/my-tasks' : '/subscriber/my-account');
   }
 

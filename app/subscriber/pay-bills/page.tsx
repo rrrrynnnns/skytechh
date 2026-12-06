@@ -198,27 +198,35 @@ export default function PayBillsPage() {
               </div>}
 
               <form onSubmit={(event) => { event.preventDefault(); payment.mutate(); }} className="mt-5 space-y-4">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#2447b6]">Upload {method === 'GCash' ? 'GCash payment receipt / screenshot' : 'cash / official receipt (OR)'} *
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#2447b6]">Upload {method === 'GCash' ? 'GCash payment receipt / screenshot' : 'cash / official receipt (OR)'} *</p>
+                  <input id="receipt-upload" type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => handleReceiptChange(event.target.files?.[0])} />
                   {receiptFile ? (
-                    <span className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 normal-case tracking-normal">
+                    <div className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <img src={receiptPreview} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-slate-800">{receiptFile.name}</span>
-                        <span className="mt-1 block text-[11px] font-normal text-slate-400">{(receiptFile.size / 1024 / 1024).toFixed(2)} MB</span>
-                        <label htmlFor="receipt-upload" className="mt-1 block cursor-pointer text-xs font-semibold text-[#2166f3]">Change Image</label>
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-slate-800">{receiptFile.name}</p>
+                        <p className="mt-1 text-[11px] font-normal text-slate-400">{(receiptFile.size / 1024 / 1024).toFixed(2)} MB</p>
+                        <label htmlFor="receipt-upload" className="mt-1 inline-block cursor-pointer text-xs font-semibold text-[#2166f3] hover:underline">Change Image</label>
+                      </div>
                       <button type="button" onClick={removeReceipt} aria-label="Remove uploaded image" className="shrink-0 p-2 text-slate-400 hover:text-red-500"><Trash2 size={16} /></button>
-                      <input id="receipt-upload" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => handleReceiptChange(event.target.files?.[0])} />
-                    </span>
+                    </div>
                   ) : (
-                    <span className="mt-2 flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 text-center normal-case tracking-normal">
+                    <label
+                      htmlFor="receipt-upload"
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        handleReceiptChange(event.dataTransfer.files?.[0]);
+                      }}
+                      className="mt-2 flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 text-center transition hover:border-[#2f68e6] hover:bg-blue-50/40"
+                    >
                       <Upload size={22} className="mb-2 text-[#2166f3]" />
                       <span className="text-xs font-semibold text-slate-700">Tap or drag &amp; drop to upload {method === 'GCash' ? 'GCash receipt screenshot' : 'Cash / Official Receipt photo'}</span>
                       <span className="mt-2 text-[11px] font-normal text-slate-400">Supports PNG, JPG, or WebP (max 8MB)</span>
-                      <input id="receipt-upload" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => handleReceiptChange(event.target.files?.[0])} />
-                    </span>
+                    </label>
                   )}
-                </label>
+                </div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#2447b6]">{method === 'GCash' ? 'Reference / transaction number' : 'Official receipt (OR) number'} *
                   <input required value={referenceNumber} onChange={(event) => setReferenceNumber(event.target.value)} placeholder={method === 'GCash' ? 'e.g. 1002938472910 (13-digit GCash Ref)' : 'e.g. OR-2026-9482 (Office Receipt No.)'} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-mono text-xs font-normal tracking-normal outline-none focus:border-[#2f68e6]" />
                 </label>

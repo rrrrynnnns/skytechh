@@ -154,7 +154,16 @@ export function LandingPage({ onLogin, onBook }: Props) {
   const [heroSlide, setHeroSlide] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const selectedCoverageDetails = coverageAreas.find(([area]) => area === selectedCoverage);
-  const coverageSearchIsExpanding = coverageAreas.find(([area]) => area === coverageSearchResult)?.[2] === 'expanding';
+  const matchedSearchCoverage = coverageSearchResult
+    ? coverageAreas.find(([area]) => area.toLowerCase() === coverageSearchResult.toLowerCase())
+    : undefined;
+  const coverageSearchStatus: 'active' | 'expanding' | 'unavailable' | null = !coverageSearchResult
+    ? null
+    : matchedSearchCoverage?.[2] === 'active'
+      ? 'active'
+      : matchedSearchCoverage?.[2] === 'expanding'
+        ? 'expanding'
+        : 'unavailable';
 
   useEffect(() => {
     if (isHeroPaused) return;
@@ -479,11 +488,19 @@ export function LandingPage({ onLogin, onBook }: Props) {
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                const query = coverageQuery.trim();
-                const match = coverageAreas.find(([area]) => area.toLowerCase() === query.toLowerCase());
-                const result = match?.[0] || query || 'Poblacion';
-                setSelectedCoverage(result);
-                setCoverageSearchResult(result);
+                const rawQuery = coverageQuery.trim();
+                if (!rawQuery) {
+                  setCoverageSearchResult(null);
+                  return;
+                }
+                const cleaned = rawQuery.replace(/^(barangay|brgy\.?)\s+/i, '').trim();
+                const match = coverageAreas.find(([area]) => area.toLowerCase() === cleaned.toLowerCase());
+                if (match) {
+                  setSelectedCoverage(match[0]);
+                  setCoverageSearchResult(match[0]);
+                } else {
+                  setCoverageSearchResult(rawQuery);
+                }
               }}
               className="mx-auto mt-8 flex max-w-3xl flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg shadow-slate-200/70 transition focus-within:border-[#2166f3] focus-within:ring-4 focus-within:ring-blue-50 sm:flex-row"
             >
@@ -551,18 +568,24 @@ export function LandingPage({ onLogin, onBook }: Props) {
               ))}
             </div>
 
-            {coverageSearchResult && (
+            {coverageSearchResult && coverageSearchStatus && (
               <div
                 className={`mx-auto mt-6 flex max-w-3xl gap-4 rounded-2xl border p-5 text-left shadow-lg ${
-                  coverageSearchIsExpanding
-                    ? 'border-amber-200 bg-amber-50 shadow-amber-100/70'
-                    : 'border-sky-200 bg-sky-50 shadow-sky-100/70'
+                  coverageSearchStatus === 'unavailable'
+                    ? 'border-rose-200 bg-rose-50 shadow-rose-100/70'
+                    : coverageSearchStatus === 'expanding'
+                      ? 'border-amber-200 bg-amber-50 shadow-amber-100/70'
+                      : 'border-sky-200 bg-sky-50 shadow-sky-100/70'
                 }`}
               >
                 <svg
                   aria-hidden="true"
                   className={`mt-0.5 h-8 w-8 shrink-0 ${
-                    coverageSearchIsExpanding ? 'text-amber-500' : 'text-emerald-500'
+                    coverageSearchStatus === 'unavailable'
+                      ? 'text-rose-500'
+                      : coverageSearchStatus === 'expanding'
+                        ? 'text-amber-500'
+                        : 'text-emerald-500'
                   }`}
                   viewBox="0 0 24 24"
                   fill="none"
@@ -572,25 +595,41 @@ export function LandingPage({ onLogin, onBook }: Props) {
                   strokeLinejoin="round"
                 >
                   <circle cx="12" cy="12" r="9" />
-                  <path d={coverageSearchIsExpanding ? 'M12 8v4M12 16h.01' : 'm8 12 2.5 2.5L16 9'} />
+                  <path
+                    d={
+                      coverageSearchStatus === 'unavailable'
+                        ? 'm15 9-6 6M9 9l6 6'
+                        : coverageSearchStatus === 'expanding'
+                          ? 'M12 8v4M12 16h.01'
+                          : 'm8 12 2.5 2.5L16 9'
+                    }
+                  />
                 </svg>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-base font-black text-[#071329]">
-                    {coverageSearchIsExpanding ? 'Upcoming Expansion Area' : '\u2713 Fiber Available!'}
+                    {coverageSearchStatus === 'unavailable'
+                      ? 'Not in Sibagat Coverage Area'
+                      : coverageSearchStatus === 'expanding'
+                        ? 'Upcoming Expansion Area'
+                        : '\u2713 Fiber Available!'}
                   </h3>
                   <p className="mt-1.5 text-sm leading-6 text-slate-600">
-                    {coverageSearchIsExpanding
-                      ? `Barangay ${coverageSearchResult}, Sibagat is in our current expansion phase. You can pre-book now to be connected first!`
-                      : `Pure Fiber is ACTIVE in Barangay ${coverageSearchResult}, Sibagat! Speeds up to 300 Mbps are ready for same-day dispatch.`}
+                    {coverageSearchStatus === 'unavailable'
+                      ? `Sorry, "${coverageSearchResult}" is not in our Sibagat, Agusan del Sur service coverage list. Please select one of our covered barangays above.`
+                      : coverageSearchStatus === 'expanding'
+                        ? `Barangay ${coverageSearchResult}, Sibagat is in our current expansion phase. You can pre-book now to be connected first!`
+                        : `Pure Fiber is ACTIVE in Barangay ${coverageSearchResult}, Sibagat! Speeds up to 300 Mbps are ready for same-day dispatch.`}
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={onBook}
-                      className="rounded-xl bg-[#2166f3] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1d57d6]"
-                    >
-                      Apply for this Address &rarr;
-                    </button>
+                    {coverageSearchStatus !== 'unavailable' && (
+                      <button
+                        type="button"
+                        onClick={onBook}
+                        className="rounded-xl bg-[#2166f3] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#1d57d6]"
+                      >
+                        Apply for this Address &rarr;
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setCoverageSearchResult(null)}

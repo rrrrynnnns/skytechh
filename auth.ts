@@ -13,9 +13,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       const email = String(credentials?.email ?? '').trim().toLowerCase();
       const password = String(credentials?.password ?? '');
       try {
-        let user = await prisma.user.findUnique({ where: { email } });
+        let user = await prisma.user.findFirst({
+          where: { email: { equals: email, mode: 'insensitive' } },
+        });
         if (!user) {
-          const subscriber = await prisma.subscriber.findFirst({ where: { email } });
+          const subscriber = await prisma.subscriber.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' } },
+          });
           if (subscriber) {
             user = await prisma.user.findFirst({
               where: { OR: [{ subscriberId: subscriber.id }, { id: `USR-${subscriber.id}` }] },
@@ -24,6 +28,34 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               user = await prisma.user.update({
                 where: { id: user.id },
                 data: { email },
+              });
+            }
+          }
+        }
+        if (!user) {
+          const technician = await prisma.technician.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' } },
+          });
+          if (technician) {
+            user = await prisma.user.findFirst({
+              where: { OR: [{ technicianId: technician.id }, { id: `USR-${technician.id}` }] },
+            });
+            if (user && user.email !== email) {
+              user = await prisma.user.update({
+                where: { id: user.id },
+                data: { email },
+              });
+            } else if (!user) {
+              const defaultPassword = await bcrypt.hash('tech123', 10);
+              user = await prisma.user.create({
+                data: {
+                  id: `USR-${technician.id}`,
+                  name: technician.name,
+                  email,
+                  password: defaultPassword,
+                  role: 'technician',
+                  technicianId: technician.id,
+                },
               });
             }
           }

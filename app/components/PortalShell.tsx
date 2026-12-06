@@ -320,7 +320,7 @@ export function PortalShell({ role, children }: { role: Role; children: React.Re
         <div className="mt-3 flex-1">{navigation}</div>
       </aside>
       <nav className={`fixed inset-x-0 bottom-0 z-50 grid h-16 border-t border-slate-200 bg-white px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] lg:hidden ${role === 'subscriber' ? 'grid-cols-4' : 'grid-cols-3'}`}>{links.map(([href, label, Icon]) => <Link key={href} href={href} onClick={() => setIsOpen(false)} className={`flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 text-[10px] font-semibold transition-colors duration-150 ${path === href ? 'border-[#2166f3] text-[#2166f3]' : 'border-transparent text-slate-400 hover:text-slate-600'}`}><Icon size={17} /><span className="max-w-full truncate">{label}</span></Link>)}</nav>
-      <main className={`min-h-screen pb-20 lg:ml-64 ${isFixedMobilePage && !isPayBillsPage ? 'max-lg:h-[100svh] max-lg:overflow-hidden max-lg:pb-0' : ''}`}><div className={`mx-auto max-w-7xl px-0 lg:pb-0 ${isFixedMobilePage && !isPayBillsPage ? 'max-lg:h-full' : ''}`}>{children}</div></main>
+      <main className={`min-h-screen pb-20 lg:ml-64 lg:pb-0 ${isFixedMobilePage && !isPayBillsPage ? 'max-lg:h-[100svh] max-lg:overflow-hidden max-lg:pb-0' : ''}`}><div className={`mx-auto max-w-7xl px-0 lg:pb-0 ${isFixedMobilePage && !isPayBillsPage ? 'max-lg:h-full' : ''}`}>{children}</div></main>
     </div>;
   }
 
