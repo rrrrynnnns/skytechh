@@ -401,6 +401,9 @@ export function AdminInstallationsPage() {
     }
 
     if (editingInstallation) {
+      const matchedTechnician = technicians.find(
+        (item) => formatPersonName(item.name) === technician || item.name === technician,
+      );
       const response = await fetch(`/api/installations/${editingInstallation[0]}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -410,6 +413,7 @@ export function AdminInstallationsPage() {
           time,
           type,
           status,
+          technicianId: matchedTechnician?.id,
           technicianName: technician,
         }),
       });
@@ -876,14 +880,17 @@ export function AdminInstallationsPage() {
                     </div>
                     <label className="mt-6 block text-xs font-bold uppercase tracking-wide text-slate-500">
                       Technician{" "}
-                      {scheduleChanged && installationDate && installationTime && (
+                      {(scheduleChanged ||
+                        (installationStatus !== "Completed" && installationStatus !== "Scheduled")) &&
+                        installationDate &&
+                        installationTime && (
                         <span className="font-normal normal-case text-[#2447b6]">
                           ({availableTechnicianCount} available on this date and time)
                         </span>
                       )}
                       <select
                         name="technician"
-                        disabled={!scheduleChanged && Boolean(editingInstallation?.[2] && editingInstallation?.[4] && editingInstallation?.[5])}
+                        disabled={installationStatus === "Completed" || installationStatus === "Scheduled"}
                         value={installationDate && installationTime ? installationTechnician : ""}
                         onChange={(event) => setInstallationTechnician(event.target.value)}
                         required
@@ -891,7 +898,8 @@ export function AdminInstallationsPage() {
                       >
                         <option value="">— Choose available technician —</option>
                         {(installationDate && installationTime
-                          ? scheduleChanged
+                          ? scheduleChanged ||
+                            (installationStatus !== "Completed" && installationStatus !== "Scheduled")
                             ? technicians.filter(
                                 (technician) =>
                                   isTechnicianAvailable(technician) &&

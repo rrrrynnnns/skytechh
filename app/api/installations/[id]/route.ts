@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/app/lib/prisma';
+import { formatPersonName } from '@/app/lib/name';
 import { getScheduleDayRange, normalizeScheduleTime } from '@/app/lib/schedule';
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
 	try {
@@ -8,11 +9,19 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 		const requestedStatus = body.status?.replaceAll(' ', '_');
 		const status = requestedStatus;
 		const currentInstallation = await prisma.installation.findUnique({ where: { id }, select: { technicianId: true, date: true, time: true } });
-		const selectedTechnician = body.technicianId
+		let selectedTechnician = body.technicianId
 			? await prisma.technician.findUnique({ where: { id: body.technicianId }, select: { id: true } })
 			: body.technicianName
 				? await prisma.technician.findFirst({ where: { name: { equals: body.technicianName, mode: 'insensitive' } }, select: { id: true } })
 				: null;
+		if (!selectedTechnician && body.technicianName) {
+			const formattedTarget = formatPersonName(String(body.technicianName)).toLowerCase();
+			const allTechnicians = await prisma.technician.findMany({ select: { id: true, name: true } });
+			selectedTechnician = allTechnicians.find((item) => formatPersonName(item.name).toLowerCase() === formattedTarget) || null;
+		}
+		if ((body.technicianId || body.technicianName) && !selectedTechnician) {
+			return NextResponse.json({ data: null, error: 'Selected technician could not be found.' }, { status: 400 });
+		}
 		const isRescheduled = status === 'Installation_Rescheduled' || status === 'Cancelled';
 		const technicianId = selectedTechnician?.id || currentInstallation?.technicianId;
 		if (!technicianId && !isRescheduled) return NextResponse.json({ data: null, error: 'A valid technician is required.' }, { status: 400 });

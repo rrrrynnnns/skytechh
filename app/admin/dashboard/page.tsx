@@ -602,18 +602,11 @@ export default function AdminDashboard() {
             </section>
 
             <section className="rounded-xl border border-slate-200 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="border-b border-slate-100 px-5 py-4">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">Recent Activity</h2>
                   <p className="text-xs text-slate-400">Latest portal events</p>
                 </div>
-                <Link
-                  href="/admin/notifications"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2166f3] transition-colors hover:text-[#1d57d6]"
-                >
-                  Alerts
-                  <ArrowRight size={13} />
-                </Link>
               </div>
               <div className="divide-y divide-slate-100 p-2">
                 {loading ? (
