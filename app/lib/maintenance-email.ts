@@ -6,6 +6,7 @@ type MaintenanceEmail = {
   title: string;
   description: string;
   impact: string;
+  startsAt?: Date | null;
   restoresAt: Date | null;
 };
 
@@ -30,16 +31,17 @@ function getLogoContext() {
   };
 }
 
-function formatRestoration(restoresAt: Date | null) {
-  if (!restoresAt) return 'To be announced';
-  return restoresAt.toLocaleString('en-PH', {
+function formatScheduleDate(value: Date | null | undefined, fallback = 'To be announced') {
+  if (!value) return fallback;
+  return value.toLocaleString('en-PH', {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
 }
 
-function emailHtml({ title, description, impact, restoresAt }: MaintenanceEmail, logoSrc: string) {
-  const restoration = formatRestoration(restoresAt);
+function emailHtml({ title, description, impact, startsAt, restoresAt }: MaintenanceEmail, logoSrc: string) {
+  const startWindow = formatScheduleDate(startsAt, 'Immediate');
+  const restoration = formatScheduleDate(restoresAt);
   const isOutage = impact.toLowerCase().includes('disabled') || impact.toLowerCase().includes('outage');
   const impactBg = isOutage ? '#fff1f2' : '#fffbeb';
   const impactBorder = isOutage ? '#fecdd3' : '#fde68a';
@@ -104,6 +106,14 @@ function emailHtml({ title, description, impact, restoresAt }: MaintenanceEmail,
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="color:#64748b;font-size:12px;font-weight:600;padding-bottom:8px;">
+                          Maintenance Start Window
+                        </td>
+                        <td align="right" style="color:#0f172a;font-size:13px;font-weight:700;padding-bottom:8px;">
+                          ${escapeHtml(startWindow)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="color:#64748b;font-size:12px;font-weight:600;padding-bottom:8px;">
                           Expected Restoration
                         </td>
                         <td align="right" style="color:#0f172a;font-size:13px;font-weight:700;padding-bottom:8px;">
@@ -143,7 +153,7 @@ export async function sendMaintenanceAnnouncementEmail(to: string, announcement:
   const from = process.env.EMAIL_FROM || process.env.SMTP_USER || 'no-reply@skytech.net';
   const { logoPath, hasLocalLogo, logoSrc } = getLogoContext();
   const html = emailHtml(announcement, logoSrc);
-  const text = `${announcement.title}\n\n${announcement.description}\n\nImpact: ${announcement.impact}\nExpected restoration: ${formatRestoration(announcement.restoresAt)}.`;
+  const text = `${announcement.title}\n\n${announcement.description}\n\nImpact: ${announcement.impact}\nMaintenance start window: ${formatScheduleDate(announcement.startsAt, 'Immediate')}\nExpected restoration: ${formatScheduleDate(announcement.restoresAt)}.`;
 
   if (process.env.RESEND_API_KEY) {
     const attachments = hasLocalLogo

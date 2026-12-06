@@ -124,7 +124,11 @@ export async function POST(request: Request) {
       },
     });
 
-    const notificationBody = `${description}${restoresAt ? ` Expected restoration: ${restoresAt.toLocaleString('en-PH')}.` : ''}`;
+    const scheduleDetails = [
+      startsAt ? `Maintenance start window: ${startsAt.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}.` : null,
+      restoresAt ? `Expected restoration: ${restoresAt.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}.` : null,
+    ].filter(Boolean).join(' ');
+    const notificationBody = `${description}${scheduleDetails ? ` ${scheduleDetails}` : ''}`;
     const recipientEmails = Array.from(
       new Set([
         ...subscribers.map((subscriber) => subscriber.email).filter(Boolean),
@@ -166,6 +170,7 @@ export async function POST(request: Request) {
                     title,
                     description,
                     impact,
+                    startsAt,
                     restoresAt,
                   }),
                 ),
