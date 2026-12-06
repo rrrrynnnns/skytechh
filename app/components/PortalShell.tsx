@@ -421,7 +421,7 @@ export function PortalShell({ role, children }: { role: Role; children: React.Re
             {unreadNotificationCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
           </button>
           {isNotificationsOpen && (
-            <div className="notification-popover absolute right-0 top-12 z-50 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.16)]">
+            <div className="notification-popover fixed left-3 right-3 top-[4.25rem] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.16)] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-[340px]">
               <div className="border-b border-slate-100 px-3.5 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
